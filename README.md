@@ -5,15 +5,19 @@ Derived from Aurora Viewer, which includes credited ports of Linden Lab and
 other viewer code. This repository keeps a frozen upstream source revision
 and a small, reviewable set of Twilight changes.
 
-**Status:** private development build for Apple Silicon, version 0.1.3-dev.1 (next update).
-The build checks scene pixels and graphics errors, including the M4 black-screen failure.
+**Status:** private development build for Apple Silicon, version 0.1.3-dev.1.
+The release compile, 150 audio unit tests, and all 12 hosted Mac offline scene checks passed.
+The M4 render/map check passed. Further M4 desktop control checks were stopped
+when their temporary first-person test captured the human pointer; those controls
+passed on the hosted Mac. The build checks scene pixels and graphics errors,
+including the M4 black-screen regression.
 Live SL behavior is still unverified. Not approved or certified by Linden Lab.
 
 This software is not provided or supported by Linden Lab, the makers of Second Life.
 
 ## Try the development build
 
-[Twilight Viewer 0.1.2-dev.1 Mac build and tests](https://github.com/annawolf8a/Twilight-Viewer/actions/runs/46311835626).
+[Twilight Viewer 0.1.3-dev.1 Mac build and tests](https://github.com/annawolf8a/Twilight-Viewer/actions/runs/46322027110).
 Sign into the GitHub account that owns this private repository.
 
 1. Unzip the downloaded artifact.

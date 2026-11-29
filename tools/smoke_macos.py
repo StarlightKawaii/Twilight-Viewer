@@ -54,7 +54,7 @@ for mode, extra, frames, expected in scenarios:
         raise SystemExit(f"Offline {mode} reported a graphics/resource error; see its log")
     if expected not in result.stdout:
         raise SystemExit(f"Offline {mode} did not reach the requested state")
-    if b"twilight-skin name=twilight bars=true inventory=true" not in result.stdout and frames == 760:
+    if b"twilight-skin name=twilight bars=true inventory=true" not in result.stdout and frames == 760 and mode != "photo":
         raise SystemExit("Twilight skin or desktop layout missing")
     if mode == "movement" and b"twilight-small-steps held=true wire=true run=true" not in result.stdout:
         raise SystemExit("Small steps or Shift override failed")

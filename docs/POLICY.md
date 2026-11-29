@@ -32,3 +32,16 @@ turn off Gatekeeper or certificate checking as a packaging step.
 Offline checks come first. Only the human signs into a grid and tests real
 movement, building permissions, teleports, inventory, media and voice. Record
 the results before calling a build ready for regular use.
+
+
+## Local acoustic materials
+
+Acoustic material hints (Off, Glass, Stone, Metal, Wood) are stored only in
+Twilight's local settings, keyed by prim UUID. Choosing one sends no simulator
+command, changes no object metadata, adds no script and publishes no setting to
+other viewers. Every unmarked prim is nonreflective for this effect. Unmarked
+surfaces still stop sound rays; a reflector behind one is not exposed. Terrain
+and water add no reverberation. The existing sound-delivery, mute, parcel and
+permission rules remain in use. Voice, music and media are outside this room
+reflection effect. This is a limited local acoustic approximation, not Linden
+Lab approval of this viewer or a full multi-bounce acoustic simulation.
