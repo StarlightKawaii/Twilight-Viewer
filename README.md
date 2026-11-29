@@ -5,15 +5,15 @@ Derived from Aurora Viewer, which includes credited ports of Linden Lab and
 other viewer code. This repository keeps a frozen upstream source revision
 and a small, reviewable set of Twilight changes.
 
-**Status:** private development build for Apple Silicon. Version 0.1.1-dev.1
-compiled and passed seven offline Mac launch/capture checks in run 46299180579.
+**Status:** private development build for Apple Silicon, version 0.1.2-dev.1.
+The build checks scene pixels and graphics errors, including the M4 black-screen failure.
 Live SL behavior is still unverified. Not approved or certified by Linden Lab.
 
 This software is not provided or supported by Linden Lab, the makers of Second Life.
 
 ## Try the development build
 
-[Download Twilight Viewer 0.1.1-dev.1 for Apple Silicon](https://github.com/annawolf8a/Twilight-Viewer/actions/runs/46301958302/artifacts/15326506354).
+[Twilight Viewer 0.1.2-dev.1 Mac build and tests](https://github.com/annawolf8a/Twilight-Viewer/actions/runs/46311835626).
 Sign into the GitHub account that owns this private repository.
 
 1. Unzip the downloaded artifact.
@@ -34,8 +34,10 @@ The Actions download is retained until December 13, 2026.
 | Space | Jump; Page Up is the second upward movement binding |
 | B | Open Edit tools and free the pointer; press again to close and return |
 | P | Open the existing photography workspace and free the pointer |
-| Escape | Leave mouse-look or dismiss the active photo/menu layer |
-| M | Toggle mouse-look using the existing camera action |
+| Escape | Close the active chat/menu; from a clear first-person view, toggle the free pointer |
+| M | Open or close the full world map |
+| I | Open or close inventory |
+| Right-click | Open the existing menu for the object in your sights |
 | Enter | Open chat; typing keeps control of the keys |
 
 B and P appear in the normal shortcut preferences and can be rebound.
@@ -132,3 +134,5 @@ Enter opens the translucent chat panel. Esc hides it and preserves drafts. Nearb
 Version 0.1.2 outlines the generated Metal `shade_pbr` function to avoid an Apple compiler abort observed on M4 / macOS 27.2.1. PBR calculations and Metal math options are unchanged. The viewer also raises only its own soft file limit, within the system limit. Offline tests reject graphics errors and black scene captures.
 
 With no menu open, Esc frees the pointer while keeping the first-person view. Esc from a clear screen again resumes mouse-look. An open chat or popup handles Esc first.
+
+Nearby avatar speech appears in 45%-opaque bubbles while the chat panel is closed. The bubbles keep the normal 24-second lifetime and fade out over their final three seconds. IMs and group messages remain private conversations. Preferences > Chat keeps the bubble switch and opacity control.
