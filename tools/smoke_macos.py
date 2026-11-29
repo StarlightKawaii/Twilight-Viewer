@@ -59,6 +59,9 @@ for mode, extra, frames, expected in scenarios:
             raise SystemExit("Mist did not reach any loading faces")
     if capture.read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
         raise SystemExit(f"Invalid {mode} capture")
-    stats = check_scene(capture)
+    # Asset Workspace covers the world. Its deliberately grey demo cube
+    # must be visible in the actual 3D preview, rather than have world colour.
+    stats = (check_scene(capture, region=(0.71, 0.34, 0.94, 0.60), require_colour=False)
+             if mode == "asset" else check_scene(capture))
     print(f"Scene pixels: {stats}")
     print(f"Captured offline {mode} scene: {capture.name}")

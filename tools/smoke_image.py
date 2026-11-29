@@ -3,7 +3,7 @@ import struct
 import zlib
 
 
-def check_scene(path):
+def check_scene(path, region=(0.34, 0.12, 0.76, 0.70), require_colour=True):
     data = path.read_bytes()
     if data[:8] != b'\x89PNG\r\n\x1a\n':
         raise ValueError('Invalid PNG')
@@ -44,13 +44,13 @@ def check_scene(path):
             else: raise ValueError('Invalid PNG row filter')
             row[x] = (row[x] + predict) & 255
         # The central scene, excluding menus, chat and the minimap edges.
-        if height*0.12 < y < height*0.70 and y % 5 == 0:
-            for x in range(int(width*0.34), int(width*0.76), 5):
+        if height*region[1] < y < height*region[3] and y % 5 == 0:
+            for x in range(int(width*region[0]), int(width*region[2]), 5):
                 rgb = row[x*channels:x*channels+3]
                 count += 1
                 bright += max(rgb) > 35
                 colourful += max(rgb)-min(rgb) > 20 and max(rgb) > 45
         previous = row
-    if not count or bright/count < 0.15 or colourful/count < 0.015:
+    if not count or bright/count < 0.15 or (require_colour and colourful/count < 0.015):
         raise ValueError('Central world image is black or missing colour')
     return {'sampled': count, 'bright_fraction': bright/count, 'colour_fraction': colourful/count}
