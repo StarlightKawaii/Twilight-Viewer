@@ -16,7 +16,7 @@ impl App {
                 self.twilight_input.layout_placed = true;
                 self.settings.camera.mouselook_follow_eyes = true;
                 self.settings.camera.show_interface_in_mouselook = true;
-                self.panels.minimap = true;
+                if !self.rlva_refuses_shortcut(Action::Minimap) { self.panels.minimap = true; }
                 let work = ui::layout::work_area(&self.egui_ctx);
                 let map = ui::minimap::default_rect(work);
                 ui::widgets::place_floater(&self.egui_ctx, "minimap", map.min, map.size());
