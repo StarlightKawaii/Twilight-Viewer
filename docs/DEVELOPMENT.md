@@ -40,5 +40,9 @@ compile alone does not settle either. Review POLICY.md before distribution.
 - The agent could verify the captures were produced, but local retrieval of
   the image archive was blocked, so it has not visually inspected them.
 
-The packaging follow-up adds individual upstream font/art/code notices to the
-app and records the tested binary input hash before re-signing the app bundle.
+The packaging follow-up passed in run 46301958302. It adds individual
+upstream font/art/code notices to the app and records the tested binary input
+hash before re-signing the app bundle. Its source/overlay digest, app metadata,
+ad-hoc signature and temporary-file exclusion checks passed. The final
+180,537,610-byte artifact is 15326506354. No viewer code was recompiled or
+changed during this packaging step.

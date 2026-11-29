@@ -11,6 +11,20 @@ Live SL behavior is still unverified. Not approved or certified by Linden Lab.
 
 This software is not provided or supported by Linden Lab, the makers of Second Life.
 
+## Try the development build
+
+[Download Twilight Viewer 0.1.1-dev.1 for Apple Silicon](https://github.com/annawolf8a/Twilight-Viewer/actions/runs/46301958302/artifacts/15326506354).
+Sign into the GitHub account that owns this private repository.
+
+1. Unzip the downloaded artifact.
+2. Unzip the `macos-arm64.zip` inside it to get `Twilight Viewer.app`.
+3. Move the app to your chosen folder and open it yourself.
+
+The download also contains matching source, SHA-256 checksums and binary
+provenance. This is an ad-hoc signed test app, not Apple notarized. Live SL
+login, bulk uploads and performance still need testing by the human.
+The Actions download is retained until December 13, 2026.
+
 ## Controls
 
 | Control | Intended action |
