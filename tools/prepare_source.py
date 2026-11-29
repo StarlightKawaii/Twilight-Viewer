@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""Apply reviewed Twilight changes to the exact upstream revision.
+
+No network, login, secret handling or installed-viewer changes. Every textual
+patch checks its anchor before writing; a changed upstream must be reviewed.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def digest(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def once(text: str, before: str, after: str, path: str) -> str:
+    count = text.count(before)
+    if count != 1:
+        raise ValueError(f"{path}: expected one patch anchor, found {count}: {before[:70]!r}")
+    return text.replace(before, after, 1)
+
+
+def prepare(source: Path, verify_git: bool = True) -> dict[str, str]:
+    source = source.resolve(strict=True)
+    lock = json.loads((ROOT / "upstream.lock.json").read_text())
+    marker = source / ".twilight-patched.json"
+    if marker.exists():
+        manifest = json.loads(marker.read_text())
+        if manifest["patch_sha256"] != patch_digest():
+            raise ValueError("Twilight changes differ from the prepared source. Use a fresh upstream checkout.")
+        for path, expected in manifest["files"].items():
+            if digest((source / path).read_bytes()) != expected:
+                raise ValueError(f"Prepared file changed: {path}. Use a fresh checkout; nothing overwritten.")
+        return manifest["files"]
+    if verify_git:
+        actual = subprocess.check_output(["git", "-C", str(source), "rev-parse", "HEAD"], text=True).strip()
+        if actual != lock["commit"]:
+            raise ValueError(f"Wrong upstream revision: expected {lock['commit']}, got {actual}")
+        subprocess.run(["git", "-C", str(source), "diff", "--exit-code", "--quiet"], check=True)
+
+    changes: dict[str, bytes] = {}
+
+    def read(path: str) -> str:
+        return changes.get(path, (source / path).read_bytes()).decode("utf-8-sig")
+
+    def write(path: str, text: str) -> None:
+        changes[path] = text.encode("utf-8")
+
+    def edit(path: str, before: str, after: str) -> None:
+        write(path, once(read(path), before, after, path))
+
+    app = "crates/aurora-viewer/src/app.rs"
+    settings = "crates/aurora-viewer/src/settings.rs"
+    keys = "crates/aurora-viewer/src/keybinds.rs"
+    edit(app, "mod gaming_mode;", "mod gaming_mode;\nmod twilight;")
+    edit(app, "    gaming_mode: gaming_mode::GamingMode,", "    gaming_mode: gaming_mode::GamingMode,\n    twilight_input: twilight::TwilightInput,")
+    edit(app, "            gaming_mode: Default::default(),", "            gaming_mode: Default::default(),\n            twilight_input: Default::default(),")
+    edit(app, "        self.mouselook_alt_cursor();", "        self.twilight_frame();\n        self.mouselook_alt_cursor();")
+    edit(app, "            Action::Mouselook => self.toggle_mouselook(),", "            Action::Mouselook => self.toggle_mouselook(),\n            Action::TwilightBuild => self.twilight_toggle_build(),")
+    edit(app, "            Action::PhotoWindow => self.photo_window_shortcut(),", "            Action::PhotoWindow => self.twilight_photo(),")
+    write("crates/aurora-viewer/src/app/twilight.rs", (ROOT / "overlay/twilight.rs").read_text())
+    write("crates/aurora-viewer/src/app/twilight_state.rs", (ROOT / "overlay/twilight_state.rs").read_text())
+    write("crates/aurora-viewer/src/links.rs", (ROOT / "overlay/links.rs").read_text())
+
+    edit(settings, "pub struct Settings {", "pub struct Settings {\n    /// Twilight: enter ordinary mouse-look once after login; local only.\n    pub twilight_first_person: bool,")
+    edit(settings, "        Settings {\n            update_mode:", "        Settings {\n            twilight_first_person: true,\n            update_mode:")
+    edit(settings, "            keybinds: Default::default(),", "            keybinds: crate::keybinds::KeyBindings::twilight(),")
+    edit(keys, "    Mouselook,\n    ResetCamera,", "    Mouselook,\n    /// Twilight: toggle the existing building tools and release the pointer.\n    TwilightBuild,\n    ResetCamera,")
+    edit(keys, "                    (Action::Mouselook, aurora_i18n::tr!(\"common-mouselook\")),", "                    (Action::Mouselook, aurora_i18n::tr!(\"common-mouselook\")),\n                    (Action::TwilightBuild, aurora_i18n::tr!(\"twilight-build-mode\")),")
+    edit(keys, "            (Action::Mouselook, [k(K::KeyM), None]),", "            (Action::Mouselook, [k(K::KeyM), None]),\n            (Action::TwilightBuild, [k(K::KeyB), None]),")
+    insertion = '''impl KeyBindings {
+    /// A new Twilight profile. The upstream defaults stay available to tests
+    /// and migration logic; the ordinary preferences still rebind each key.
+    pub fn twilight() -> Self {
+        let mut keys = Self::default();
+        keys.set(Action::PhotoWindow, 1, k(KeyCode::KeyP));
+        keys.set(Action::StopMoving, 0, None);
+        keys.set(Action::Up, 0, k(KeyCode::Space));
+        keys.set(Action::Up, 1, k(KeyCode::PageUp));
+        keys
+    }
+
+'''
+    # There are two impl blocks; select the one containing the layout table.
+    edit(keys, "impl KeyBindings {\n    /// The defaults for a keyboard layout.", insertion + "    /// The defaults for a keyboard layout.")
+
+    camera = "crates/aurora-viewer/src/ui/options/pages/camera.rs"
+    edit(camera, '            cx.group(tr!("common-viewpoint"), |cx| {', '''            cx.group(tr!("common-viewpoint"), |cx| {
+                cx.toggle(
+                    tr!("twilight-first-person"),
+                    tr!("twilight-first-person-help"),
+                    &field!(twilight_first_person),
+                );''')
+
+    updater = "crates/aurora-viewer/src/updater.rs"
+    text = read(updater)
+    start = text.index("pub fn checks_enabled() -> bool {")
+    end = text.index("\n}\n", start) + 2
+    text = text[:start] + '''pub fn checks_enabled() -> bool {
+    // Twilight has no release feed or signing identity yet. It must never
+    // offer, require or install an Aurora binary as its own update.
+    false
+}''' + text[end:]
+    write(updater, text)
+
+    # These creator grants name the upstream viewer. Retain notices, but do
+    # not compile their tables into Twilight pending permission for this fork.
+    packs = "crates/aurora-viewer/src/snapshot/lut_packs.rs"
+    text = read(packs)
+    text, n = re.subn(r"const FILES: &\[\(&str, &str, &\[u8\]\)\] = &\[.*?\n\];", "const FILES: &[(&str, &str, &[u8])] = &[];", text, count=1, flags=re.S)
+    if n != 1:
+        raise ValueError("Could not identify creator LUT registrations")
+    start = text.index("    #[test]\n    fn every_table_of_every_pack_reads()")
+    end = text.index("\n    /// A pack of one table", start)
+    text = text[:start] + '''    #[test]
+    fn twilight_has_no_creator_packs_without_a_fork_license() {
+        assert!(FILES.is_empty());
+        assert!(packs().is_empty());
+        assert!(find("juicybomb/Muse - Velvet").is_none());
+    }
+''' + text[end:]
+    write(packs, text)
+
+    # Runtime product strings, not copyright comments, crate identifiers,
+    # asset wire formats, protocol tags or the upstream NOTICE documents.
+    for folder, suffix in [(source / "crates", ".rs"), (source / "blender", ".py")]:
+        if not folder.exists():
+            continue
+        for path in sorted(folder.rglob("*" + suffix)):
+            rel = path.relative_to(source).as_posix()
+            old = read(rel)
+            lines = []
+            for line in old.splitlines(keepends=True):
+                if not line.lstrip().startswith(("//", "#", "*")):
+                    line = line.replace("Aurora Viewer", "Twilight Viewer")
+                    line = line.replace("AuroraViewer", "TwilightViewer")
+                    line = line.replace('"org", "Aurora", "TwilightViewer"', '"org", "Twilight", "TwilightViewer"')
+                    line = line.replace("org.Aurora.TwilightViewer", "org.Twilight.TwilightViewer")
+                lines.append(line)
+            new = "".join(lines)
+            if new != old:
+                write(rel, new)
+    # User-Agent is its own spelling, unlike the visible name.
+    version = "crates/aurora-version/src/lib.rs"
+    if "TwilightViewer/" not in read(version):
+        raise ValueError("User-Agent was not isolated")
+    if 'pub const CHANNEL: &str = "Twilight Viewer";' not in read("crates/aurora-net/src/login.rs"):
+        raise ValueError("Login viewer channel was not isolated")
+    if '"org", "Twilight", "TwilightViewer"' not in read(settings):
+        raise ValueError("Twilight settings directory was not isolated")
+
+    locales = json.loads((ROOT / "overlay/locales.json").read_text())
+    for path in sorted((source / "crates/aurora-i18n/locales").glob("*.ftl")):
+        rel = path.relative_to(source).as_posix()
+        text = read(rel).replace("Aurora Viewer", "Twilight Viewer")
+        additions = locales.get(path.stem, {})
+        if additions:
+            text += "\n# Twilight additions\n" + "\n".join(f"{key} = {value}" for key, value in additions.items()) + "\n"
+        write(rel, text)
+    for lang in locales:
+        if not (source / f"crates/aurora-i18n/locales/{lang}.ftl").exists():
+            raise ValueError(f"Missing locale {lang}")
+
+    # Preserve original attributions and explicitly identify the modifications.
+    notice = "NOTICE.md"
+    write(notice, read(notice) + "\n\n## Twilight Viewer modifications — 2026-11-29\n\n"
+          "This is a modified build derived from Aurora Viewer v0.9.13. "
+          "Twilight adds local first-person/building controls, separate product "
+          "identity and Mac packaging. Original notices above are preserved. "
+          "Twilight modifications are GPL-3.0-or-later. No endorsement by the "
+          "Aurora team, other viewer projects or Linden Lab is implied.\n")
+    for path, data in changes.items():
+        dest = source / path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(data)
+    # Generate a separate product mark; do not ship the upstream wolf as ours.
+    sys.path.insert(0, str(ROOT / "tools"))
+    from brand_icon import write_brand
+    for path in write_brand(source):
+        changes[path.relative_to(source).as_posix()] = path.read_bytes()
+    result = {path: digest(data) for path, data in changes.items()}
+    marker.write_text(json.dumps({"upstream": lock["commit"], "patch_sha256": patch_digest(), "files": result}, indent=2) + "\n")
+    return result
+
+
+def patch_digest() -> str:
+    paths = [ROOT / "upstream.lock.json", *sorted((ROOT / "overlay").rglob("*")), Path(__file__), ROOT / "tools/brand_icon.py"]
+    return digest(b"".join(p.relative_to(ROOT).as_posix().encode() + b"\0" + p.read_bytes() for p in paths if p.is_file()))
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path)
+    args = parser.parse_args()
+    try:
+        result = prepare(args.source)
+    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+        print(f"Source preparation stopped: {error}", file=sys.stderr)
+        return 1
+    print(f"Prepared {len(result)} files for Twilight Viewer.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

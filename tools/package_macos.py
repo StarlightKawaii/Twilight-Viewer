@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Bundle the compiled Mac viewer and matching source without installing it."""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import plistlib
+import shutil
+import subprocess
+import tarfile
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--binary", required=True, type=Path)
+    args = parser.parse_args()
+    binary = args.binary.resolve(strict=True)
+    source = ROOT / "upstream"
+    lock = json.loads((ROOT / "upstream.lock.json").read_text())
+    version = lock["twilight_version"]
+    # Executes --version only. The upstream command exits before graphics,
+    # account, network or log initialization.
+    actual = subprocess.check_output([str(binary), "--version"], text=True).strip()
+    if actual != f"Twilight Viewer {version}":
+        raise SystemExit(f"Unexpected compiled identity: {actual!r}")
+    architectures = subprocess.check_output(["lipo", "-archs", str(binary)], text=True).strip().split()
+    if "arm64" not in architectures:
+        raise SystemExit(f"Expected an arm64 binary, got {architectures}")
+    app = ROOT / "dist/Twilight Viewer.app"
+    if app.exists():
+        raise SystemExit("Output app already exists. Move it aside before packaging; nothing overwritten.")
+    contents = app / "Contents"
+    macos = contents / "MacOS"
+    resources = contents / "Resources"
+    macos.mkdir(parents=True)
+    resources.mkdir()
+    target = macos / "twilight-viewer"
+    shutil.copy2(binary, target)
+    target.chmod(0o755)
+    plist = {
+        "CFBundleDevelopmentRegion": "en",
+        "CFBundleName": "Twilight Viewer",
+        "CFBundleDisplayName": "Twilight Viewer",
+        "CFBundleExecutable": "twilight-viewer",
+        "CFBundleIdentifier": "org.twilightviewer.TwilightViewer",
+        "CFBundleIconFile": "Twilight",
+        "CFBundlePackageType": "APPL",
+        "CFBundleShortVersionString": version.split("-")[0],
+        "CFBundleVersion": "0.1.0.1",
+        "LSMinimumSystemVersion": "13.0",
+        "LSApplicationCategoryType": "public.app-category.games",
+        "LSSupportsGameMode": True,
+        "GCSupportsGameMode": True,
+        "NSHighResolutionCapable": True,
+        "NSPrincipalClass": "NSApplication",
+        "NSMicrophoneUsageDescription": "Twilight Viewer uses the microphone for voice chat in Second Life.",
+    }
+    (contents / "Info.plist").write_bytes(plistlib.dumps(plist))
+    (contents / "PkgInfo").write_bytes(b"APPL????")
+    shutil.copy2(source / "assets/branding/twilight.icns", resources / "Twilight.icns")
+    for name in ["LICENSE", "NOTICE.md", "THIRD-PARTY-LICENSES.md"]:
+        shutil.copy2(source / name, resources / name)
+    shutil.copy2(ROOT / "README.md", resources / "README.md")
+    shutil.copytree(ROOT / "docs", resources / "docs")
+    emoji = resources / "assets/emoji"
+    emoji.mkdir(parents=True)
+    shutil.copy2(source / "assets/emoji/LICENSE-OFL.txt", emoji / "LICENSE-OFL.txt")
+    dictionaries = resources / "assets/dictionaries"
+    dictionaries.mkdir(parents=True)
+    bundled = source / "crates/aurora-viewer/assets/dictionaries"
+    shutil.copy2(bundled / "README.md", dictionaries / "README.md")
+    for notice in sorted(bundled.glob("*/LICENSE.txt")):
+        shutil.copy2(notice, dictionaries / f"{notice.parent.name}-LICENSE.txt")
+    (resources / "aurora-install.json").write_text(json.dumps({"schema": 1, "version": version}) + "\n")
+    subprocess.run(["plutil", "-lint", str(contents / "Info.plist")], check=True)
+    subprocess.run(["codesign", "--force", "--sign", "-", str(app)], check=True)
+    subprocess.run(["codesign", "--verify", "--strict", str(app)], check=True)
+    subprocess.run(["ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", str(app), str(ROOT / f"dist/Twilight-Viewer-{version}-macos-arm64.zip")], check=True)
+    # Preserve the complete exact patched viewer source, notices, lock file
+    # and Twilight build tooling. Dependency sources retain their own licenses.
+    source_archive = ROOT / f"dist/Twilight-Viewer-{version}-source.tar.gz"
+    excluded = {".git", "target", ".tools", "dist", "__pycache__", "test-output"}
+    def exclude(info: tarfile.TarInfo) -> tarfile.TarInfo | None:
+        path = Path(info.name)
+        creator_lut = "photo-luts" in path.parts and path.suffix == ".bin"
+        return None if creator_lut or any(part in excluded for part in path.parts) else info
+    with tarfile.open(source_archive, "w:gz") as archive:
+        for path in sorted(ROOT.iterdir()):
+            if path.name not in excluded:
+                archive.add(path, arcname=f"Twilight-Viewer/{path.name}", filter=exclude)
+    print(f"Packaged {app}")
+
+
+if __name__ == "__main__":
+    main()

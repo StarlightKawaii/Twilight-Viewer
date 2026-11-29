@@ -1,0 +1,17 @@
+{
+  "en": {
+    "twilight-build-mode": "Toggle building mode",
+    "twilight-first-person": "Start in first person",
+    "twilight-first-person-help": "Use mouse-look when you enter the world. B opens building tools, P opens photography, and Escape releases the pointer. Shortcuts can be changed in Controls."
+  },
+  "fr": {
+    "twilight-build-mode": "Basculer le mode construction",
+    "twilight-first-person": "Démarrer en vue à la première personne",
+    "twilight-first-person-help": "Activer la vue subjective à l’entrée dans le monde. B ouvre la construction, P la photographie et Échap libère le pointeur. Les raccourcis se modifient dans les contrôles."
+  },
+  "ja": {
+    "twilight-build-mode": "建築モードの切り替え",
+    "twilight-first-person": "一人称視点で開始",
+    "twilight-first-person-help": "ワールドに入るとマウスルックを使用します。Bで建築ツール、Pで撮影モードを開き、Escでポインターを解放します。ショートカットは操作設定で変更できます。"
+  }
+}

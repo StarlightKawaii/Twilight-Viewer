@@ -1,0 +1,9 @@
+/upstream/
+/target/
+/dist/
+/.build/
+/.tools/
+/test-output/
+__pycache__/
+*.pyc
+.DS_Store

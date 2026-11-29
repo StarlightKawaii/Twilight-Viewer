@@ -1,0 +1,47 @@
+name: Twilight Mac development build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: twilight-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: Validate Python and shell tools
+        run: |
+          python3 -m unittest discover -s tests -v
+          bash -n tools/build-macos.sh
+      - name: Compile and package Apple Silicon viewer
+        run: bash tools/build-macos.sh
+      - name: Offline build and photography smoke tests
+        run: python3 tools/smoke_macos.py
+      - name: Keep build and exact source
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Twilight-Viewer-macos-arm64
+          path: |
+            dist/*.zip
+            dist/*-source.tar.gz
+          retention-days: 14
+      - name: Keep offline test evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Twilight-offline-tests
+          path: test-output/
+          retention-days: 7
