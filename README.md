@@ -5,7 +5,7 @@ Derived from Aurora Viewer, which includes credited ports of Linden Lab and
 other viewer code. This repository keeps a frozen upstream source revision
 and a small, reviewable set of Twilight changes.
 
-**Status:** private development build for Apple Silicon, version 0.1.2-dev.1.
+**Status:** private development build for Apple Silicon, version 0.1.3-dev.1 (next update).
 The build checks scene pixels and graphics errors, including the M4 black-screen failure.
 Live SL behavior is still unverified. Not approved or certified by Linden Lab.
 
@@ -31,7 +31,10 @@ The Actions download is retained until December 13, 2026.
 | --- | --- |
 | Mouse | Look around in first person |
 | W / A / S / D | Normal simulator movement; A and D strafe in first person |
-| Space | Jump; Page Up is the second upward movement binding |
+| Shift (hold) | Normal SL running while held; release to walk |
+| C | Crouch on the ground; descend in flight |
+| Space | Jump; ascend in flight. Page Up is the alternate binding |
+| V | Switch between first-person and third-person views |
 | B | Open Edit tools and free the pointer; press again to close and return |
 | P | Open the existing photography workspace and free the pointer |
 | Escape | Close the active chat/menu; from a clear first-person view, toggle the free pointer |
@@ -41,8 +44,24 @@ The Actions download is retained until December 13, 2026.
 | Enter | Open chat; typing keeps control of the keys |
 
 B and P appear in the normal shortcut preferences and can be rebound.
-Preferences > Camera has a switch for starting in first person. Controls never
-add movement speed, physics changes or new simulator commands.
+Preferences > Camera has a switch for starting in first person. The Pace control offers Small steps or Normal walk and shows measured horizontal speed.
+Small steps keeps the simulator's native nudge controls active while walking; Shift uses normal running.
+This is an experimental live-grid option, not a guaranteed metres-per-second cap.
+It does not slow the camera or animation to imitate slower movement.
+
+## Map favorites
+
+M opens the full map with favorite landmarks listed in the side panel and
+gold star pins. Landmark links work too. Selecting a favorite centers its
+location once its permitted landmark data loads. Normal teleport and RLVa
+checks apply. The alternative map layout also has a Favorites tab.
+
+## Audio
+
+Looping world ambience fades in and out gently, with distance changes smoothed
+in audio time. Existing sound rays soften sounds blocked by walls, without adding an echo.
+Room reverb stays off by default; it remains optional in Sound preferences. Headphone 3D audio remains available in Sound preferences. Voice,
+parcel music controls, mute rules and source permissions keep their normal routing.
 
 ## Photography
 
@@ -74,6 +93,10 @@ an arbitrary inventory object before rez is limited to the asset data SL
 legitimately supplies; protected contents are never extracted.
 
 ## Appearance
+
+Twilight uses a charcoal-plum desktop skin, silver text, flat tabs, and compact
+traditional toolbars, inventory, map and profile windows. Its editable skin
+folder is named twilight. Existing customized Aurora skin files are not reused.
 
 Twilight uses original moonlit forest login artwork and a matching
 crescent/aperture icon. See [asset details](docs/ASSETS.md).
@@ -127,7 +150,7 @@ No public support service is offered for this private development build.
 
 ### MMO interface
 
-Enter opens the translucent chat panel. Esc hides it and preserves drafts. Nearby, IMs and Groups use the normal Second Life conversations and permissions. The minimap starts at the top right. M opens the world map; I opens inventory. Right-click while aiming opens the existing object menu. B opens the normal Build tools and frees the pointer for selecting, moving, rotating, resizing and editing permitted objects. B again returns to first-person controls. The first-person camera follows the avatar eye midpoint. Settings remain rebindable.
+Enter opens the translucent chat panel. Esc hides it and preserves drafts. Nearby, IMs and Groups use the normal Second Life conversations and permissions. The minimap starts at the top right. M opens the world map; I opens inventory. Right-click while aiming opens the existing object menu. B opens the normal Build tools and frees the pointer for selecting, moving, rotating, resizing and editing permitted objects. B again restores your previous view. The first-person camera follows the avatar eye midpoint. Settings remain rebindable.
 
 ### M4 graphics repair
 
@@ -135,4 +158,8 @@ Version 0.1.2 outlines the generated Metal `shade_pbr` function to avoid an Appl
 
 With no menu open, Esc frees the pointer while keeping the first-person view. Esc from a clear screen again resumes mouse-look. An open chat or popup handles Esc first.
 
-Nearby avatar speech appears in 45%-opaque bubbles while the chat panel is closed. The bubbles keep the normal 24-second lifetime and fade out over their final three seconds. IMs and group messages remain private conversations. Preferences > Chat keeps the bubble switch and opacity control.
+When chat is closed, its latest nearby messages stay in see-through bubbles at the lower left. Enter opens the complete tabbed chat and typing field. The corner feed keeps up to five wrapped text lines and follows the existing block and message rules. Its background uses the chat-console opacity control. Overhead avatar bubbles remain an optional, separate preference.
+
+### Input update
+
+The next update adds held-Shift running using the normal SL run controls, keeps C for crouch and Space for jump, and puts first/third-person view on V. F or Home toggles flight; holding Space alone no longer starts automatic flight. A/D strafe in both MMO views. Cursor capture locks before centering and drops the queued warp samples so menus preserve the camera direction. Graphics settings are preserved.

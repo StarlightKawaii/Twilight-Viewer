@@ -12,9 +12,14 @@ binary = root / "dist/Twilight Viewer.app/Contents/MacOS/twilight-viewer"
 out = root / "test-output"
 out.mkdir(exist_ok=True)
 scenarios = [
-    ("chat", {"TWILIGHT_DEMO_CONTROLS": "chat", "AURORA_DEMO_TAGS": "voice", "AURORA_DEMO_CHAT_BUBBLES": "talk"}, 760,
+    ("favorites", {"TWILIGHT_DEMO_CONTROLS": "map", "AURORA_DEMO_MAP": "1,legacy", "TWILIGHT_FAVORITES_CHECK": "1"}, 760, b"twilight-favorites pins="),
+    ("movement", {"TWILIGHT_DEMO_CONTROLS": "movement"}, 760,
+     b"twilight-movement run=true released=true crouch=true jump=true third=true first=true"),
+    ("pointer", {"TWILIGHT_DEMO_CONTROLS": "pointer"}, 760,
+     b"twilight-pointer preserved=true relative=true"),
+    ("chat", {"TWILIGHT_DEMO_CONTROLS": "chat", "AURORA_DEMO_TAGS": "voice", "AURORA_DEMO_CHAT_BUBBLES": "talk", "TWILIGHT_CORNER_CHAT_CHECK": "1"}, 760,
      b"twilight-mmo chat=true requested=true eyes=true map=true"),
-    ("chat-hidden", {"TWILIGHT_DEMO_CONTROLS": "chat-hidden", "AURORA_DEMO_TAGS": "voice", "AURORA_DEMO_CHAT_BUBBLES": "talk"}, 760,
+    ("chat-hidden", {"TWILIGHT_DEMO_CONTROLS": "chat-hidden", "AURORA_DEMO_TAGS": "voice", "AURORA_DEMO_CHAT_BUBBLES": "talk", "TWILIGHT_CORNER_CHAT_CHECK": "1"}, 760,
      b"twilight-mmo chat=false requested=false eyes=true map=true"),
     ("build", {"TWILIGHT_DEMO_CONTROLS": "build"}, 760,
      b"twilight-smoke build=true photo=false mouselook=false"),
@@ -49,10 +54,18 @@ for mode, extra, frames, expected in scenarios:
         raise SystemExit(f"Offline {mode} reported a graphics/resource error; see its log")
     if expected not in result.stdout:
         raise SystemExit(f"Offline {mode} did not reach the requested state")
-    if mode in ("chat", "chat-hidden"):
-        bubble_state = b"false" if mode == "chat" else b"true"
-        if b"twilight-mmo-bubbles shown=" + bubble_state not in result.stdout:
-            raise SystemExit(f"Offline {mode} did not switch nearby speech bubbles correctly")
+    if b"twilight-skin name=twilight bars=true inventory=true" not in result.stdout and frames == 760:
+        raise SystemExit("Twilight skin or desktop layout missing")
+    if mode == "movement" and b"twilight-small-steps held=true wire=true run=true" not in result.stdout:
+        raise SystemExit("Small steps or Shift override failed")
+    if mode == "pointer" and b"twilight-pointer-stable true" not in result.stdout:
+        raise SystemExit("Camera direction changed after recapturing the pointer")
+    if mode == "chat-hidden":
+        corner = re.search(rb"twilight-corner-chat visible=true lines=(\d+)", result.stdout)
+        if not corner or int(corner[1]) == 0:
+            raise SystemExit("Closed chat did not draw its lower-corner feed")
+    if mode == "chat" and b"twilight-corner-chat visible=true" in result.stdout:
+        raise SystemExit("Corner feed stayed visible under the open chat panel")
     if mode == "mist":
         match = re.search(rb"twilight-mist enabled=true faces=(\d+)", result.stdout)
         if not match or int(match[1]) == 0:

@@ -65,11 +65,33 @@ impl App {
         {
             self.toggle_mouselook();
         }
+        if self.demo && self.frame_count == 740 {
+            if let Some((yaw, pitch)) = self.twilight_input.demo_expected_view.take() {
+                let stable = (self.world.agent.yaw - yaw).sin().abs() < 0.01
+                    && (self.world.agent.pitch - pitch).abs() < 0.01;
+                eprintln!("twilight-pointer-stable {stable}");
+            }
+        }
+        if self.demo && world && self.frame_count == 715
+            && std::env::var_os("TWILIGHT_CORNER_CHAT_CHECK").is_some() {
+            self.world.apply(NetEvent::Chat(aurora_net::ChatMessage {
+                from_name: "Twilight Offline Test".into(),
+                source_id: self.world.agent_id,
+                owner_id: self.world.agent_id,
+                source_type: aurora_net::ChatSourceType::Agent,
+                chat_type: aurora_net::ChatType::Normal,
+                region: Some(crate::demo::HANDLE),
+                position: self.world.agent.position,
+                message: "Nearby chat stays here while the input is closed.".into(),
+            }));
+        }
         // Deliberate offline actions for the Mac smoke captures. Never run
         // on a grid and never read or change the human's saved preferences.
         if self.demo && world && self.frame_count >= 720 && !self.twilight_input.demo_action_done {
             self.twilight_input.demo_action_done = true;
             match std::env::var("TWILIGHT_DEMO_CONTROLS").as_deref() {
+                Ok("movement") => self.twilight_demo_movement(),
+                Ok("pointer") => self.twilight_demo_pointer(),
                 Ok("chat") => self.start_chat(),
                 Ok("chat-hidden") => {},
                 Ok("build") => self.twilight_toggle_build(),
@@ -98,9 +120,128 @@ impl App {
         }
     }
 
+    /// Exercises real bindings and movement construction, only in the
+    /// isolated offline demo. No OS key injection and no grid session.
+    fn twilight_demo_movement(&mut self) {
+        if !self.demo { return; }
+        self.panels.inventory = false;
+        self.panels.chat = false;
+        self.panels.world_map = false;
+        self.panels.settings = false;
+        let focused = self.focused;
+        self.focused = true;
+        self.always_run = false;
+        self.shift = true;
+        self.twilight_shift_run(false);
+        let run = self.twilight_input.shift_run && self.running();
+        self.shift = false;
+        self.twilight_shift_run(false);
+        let released = !self.twilight_input.shift_run && !self.running();
+        let crouch_key = Input::key(winit::keyboard::KeyCode::KeyC);
+        self.on_input(crouch_key.clone(), true);
+        self.update_move_input(false, 1.0 / 60.0);
+        let crouch = self.input.down;
+        self.on_input(crouch_key, false);
+        let jump_key = Input::key(winit::keyboard::KeyCode::Space);
+        self.on_input(jump_key.clone(), true);
+        self.update_move_input(false, 1.0 / 60.0);
+        let jump = self.input.up;
+        self.on_input(jump_key, false);
+        self.update_move_input(false, 1.0 / 60.0);
+        if !self.camera.mouselook() { self.toggle_mouselook(); }
+        let view_key = Input::key(winit::keyboard::KeyCode::KeyV);
+        self.on_input(view_key.clone(), true);
+        self.on_input(view_key.clone(), false);
+        let third = !self.camera.mouselook();
+        self.on_input(view_key.clone(), true);
+        self.on_input(view_key.clone(), false);
+        let first = self.camera.mouselook();
+        // Confirm short steps survive a held key instead of reverting to
+        // normal walking after the initial 0.25-second keyboard nudge.
+        let w = Input::key(winit::keyboard::KeyCode::KeyW);
+        self.settings.twilight_small_steps = true;
+        self.world.agent.flying = false;
+        self.on_input(w.clone(), true);
+        self.fb_since = Some(Instant::now() - std::time::Duration::from_secs(1));
+        self.update_move_input(false, 1.0 / 60.0);
+        let small = self.input.forward && self.input.nudge_fb;
+        let flags = self.world.agent.control_flags(&self.input, self.camera.mouselook());
+        let wire = flags & aurora_net::control::NUDGE_AT_POS != 0 && flags & aurora_net::control::FAST_AT == 0;
+        self.shift = true;
+        self.update_move_input(false, 1.0 / 60.0);
+        let override_run = self.running() && !self.input.nudge_fb;
+        self.shift = false;
+        self.on_input(w, false);
+        self.update_move_input(false, 1.0 / 60.0);
+        eprintln!("twilight-small-steps held={small} wire={wire} run={override_run}");
+        // Capture the avatar in the third-person view too.
+        self.on_input(view_key.clone(), true);
+        self.on_input(view_key, false);
+        self.focused = focused;
+        eprintln!("twilight-movement run={run} released={released} crouch={crouch} jump={jump} third={third} first={first}");
+    }
+
+    fn twilight_demo_pointer(&mut self) {
+        if !self.demo { return; }
+        self.panels.inventory = false;
+        self.panels.chat = false;
+        self.panels.world_map = false;
+        self.panels.settings = false;
+        let focused = self.focused;
+        self.focused = true;
+        if !self.camera.mouselook() { self.toggle_mouselook(); }
+        let before = (self.world.agent.yaw, self.world.agent.pitch);
+        self.twilight_input.pointer_unlocked = true;
+        self.set_mouselook_grab(false);
+        self.cursor_pos = (80.0, 100.0);
+        self.camera_mouse_delta(800.0, -500.0);
+        self.twilight_input.pointer_unlocked = false;
+        self.camera_mouse_delta(800.0, -500.0); // before capture is back
+        self.set_mouselook_grab(true);
+        self.camera_mouse_delta(800.0, -500.0); // warp
+        self.camera_mouse_delta(-600.0, 400.0); // queued sample
+        let preserved = (self.world.agent.yaw - before.0).abs() < 1e-6
+            && (self.world.agent.pitch - before.1).abs() < 1e-6;
+        self.camera_mouse_delta(2.0, -1.0); // fresh relative input
+        let delta = (self.world.agent.yaw - before.0).abs();
+        let relative = delta > 1e-6 && delta < 0.1;
+        self.twilight_input.demo_expected_view = Some((self.world.agent.yaw, self.world.agent.pitch));
+        self.focused = focused;
+        eprintln!("twilight-pointer preserved={preserved} relative={relative}");
+    }
+
+    pub(super) fn twilight_shift_run(&mut self, typing: bool) {
+        let allowed = self.settings.twilight_mmo_interface && self.in_world()
+            && self.focused && self.vr_camera.is_none() && !typing
+            && !self.ctrl && !self.alt && !self.command
+            && !self.build.open && !self.panels.chat && !self.panels.inventory
+            && !self.panels.world_map && !self.panels.settings && !self.panels.snapshot
+            && !self.exit_prompt.open && !self.avatar_studio.active
+            && !self.studio_transition.busy() && self.context_menu.is_none()
+            && !egui::Popup::is_any_open(&self.egui_ctx)
+            && self.media.focus.is_none() && !self.web_has_focus()
+            && !self.world.agent.is_sitting() && !self.world.rlva.has("temprun");
+        if self.twilight_input.hold_run(self.shift, allowed).is_some() {
+            self.send(NetCommand::SetAlwaysRun(self.walk_run()));
+        }
+    }
+
+    pub(super) fn twilight_clear_shift_run(&mut self) {
+        if self.twilight_input.hold_run(false, false).is_some() {
+            self.send(NetCommand::SetAlwaysRun(self.walk_run()));
+        }
+    }
+
+    pub(super) fn twilight_toggle_view(&mut self) {
+        if self.settings.twilight_mmo_interface && self.build.open { return; }
+        self.twilight_input.pointer_unlocked = false;
+        self.toggle_mouselook();
+    }
+
     pub(super) fn twilight_pointer_free(&self) -> bool {
         self.settings.twilight_mmo_interface && (
-            self.twilight_input.pointer_unlocked || self.build.open || self.panels.chat || self.panels.inventory || self.panels.world_map
+            self.twilight_input.pointer_unlocked || self.build.open || self.panels.chat || self.panels.inventory || self.panels.world_map || self.panels.settings || self.panels.snapshot
+            || egui::Popup::is_any_open(&self.egui_ctx)
             || self.twilight_input.pointer_menu || self.context_menu.is_some())
     }
 
@@ -143,6 +284,7 @@ impl App {
     }
 
     pub(super) fn twilight_stop_held_movement(&mut self) {
+        self.twilight_clear_shift_run();
         self.down.clear();
         self.input = MoveInput::default();
         self.check_temp_run();
@@ -198,3 +340,31 @@ impl App {
     }
 }
 
+
+impl App {
+    pub(super) fn show_twilight_pace(&mut self, ctx: &egui::Context, p: &crate::theme::Palette) {
+        if !self.in_world() || !self.settings.twilight_mmo_interface { return; }
+        let work = ui::layout::work_area(ctx);
+        let mut changed = false;
+        egui::Area::new(egui::Id::unique("twilight-pace"))
+            .fixed_pos(egui::pos2((work.right() - 310.0).max(work.left()), work.bottom() - 33.0))
+            .show(ctx, |ui| {
+                egui::Frame::NONE.fill(p.bar).inner_margin(egui::Margin::symmetric(7, 4)).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(aurora_i18n::tr!("twilight-pace"));
+                        egui::ComboBox::from_id_salt("twilight-pace-choice")
+                            .selected_text(aurora_i18n::text(if self.settings.twilight_small_steps { "twilight-small-steps" } else { "twilight-normal-walk" }))
+                            .show_ui(ui, |ui| {
+                                changed |= ui.selectable_value(&mut self.settings.twilight_small_steps, true, aurora_i18n::tr!("twilight-small-steps")).changed();
+                                changed |= ui.selectable_value(&mut self.settings.twilight_small_steps, false, aurora_i18n::tr!("twilight-normal-walk")).changed();
+                            });
+                        ui.small(format!("{:.1} m/s", self.world.agent.velocity.truncate().length()));
+                    });
+                }).response.on_hover_text(aurora_i18n::tr!("twilight-pace-help"));
+            });
+        if changed && !self.demo { self.settings.save(); }
+        if self.demo && self.frame_count == 750 {
+            eprintln!("twilight-skin name={} bars={} inventory={}", self.skin.name, self.settings.classic_bars, self.settings.classic_inventory);
+        }
+    }
+}

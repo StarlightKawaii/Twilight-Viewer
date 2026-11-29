@@ -25,7 +25,12 @@
     "twilight-mist-strength": "Mist strength",
     "twilight-login-tagline": "Photography · Explore · Create",
     "twilight-mmo-interface": "MMO chat and controls",
-    "twilight-mmo-interface-help": "Enter opens tabbed chat; Esc hides it. M opens the map, I opens inventory. Right-click an aimed object for its menu."
+    "twilight-mmo-interface-help": "Enter opens tabbed chat; Esc hides it. M opens the map, I opens inventory. Right-click an aimed object for its menu.",
+    "twilight-map-favorites-empty": "Add landmarks to your Favorites folder to see them here.",
+    "twilight-pace": "Pace",
+    "twilight-small-steps": "Small steps",
+    "twilight-normal-walk": "Normal walk",
+    "twilight-pace-help": "Short ground steps for small avatars. Hold Shift to run. SL controls the final speed; this is not an exact speed cap."
   },
   "fr": {
     "twilight-build-mode": "Basculer le mode construction",
