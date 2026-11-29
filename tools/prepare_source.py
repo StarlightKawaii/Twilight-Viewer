@@ -61,14 +61,48 @@ def prepare(source: Path, verify_git: bool = True) -> dict[str, str]:
     settings = "crates/aurora-viewer/src/settings.rs"
     keys = "crates/aurora-viewer/src/keybinds.rs"
     edit(app, "mod gaming_mode;", "mod gaming_mode;\nmod twilight;")
+    edit(app, "mod twilight;", "mod twilight;\nmod twilight_scripts;")
     edit(app, "    gaming_mode: gaming_mode::GamingMode,", "    gaming_mode: gaming_mode::GamingMode,\n    twilight_input: twilight::TwilightInput,")
+    edit(app, "    twilight_input: twilight::TwilightInput,", "    twilight_input: twilight::TwilightInput,\n    twilight_scripts: twilight_scripts::BulkScripts,")
     edit(app, "            gaming_mode: Default::default(),", "            gaming_mode: Default::default(),\n            twilight_input: Default::default(),")
+    edit(app, "            twilight_input: Default::default(),", "            twilight_input: Default::default(),\n            twilight_scripts: Default::default(),")
     edit(app, "        self.mouselook_alt_cursor();", "        self.twilight_frame();\n        self.mouselook_alt_cursor();")
+    edit(app, "        self.twilight_frame();", "        self.twilight_frame();\n        self.twilight_scripts_frame();")
+    edit(app, "                self.show_script_recovery(&ctx, &p);", "                self.show_script_recovery(&ctx, &p);\n                self.show_twilight_scripts(&ctx, &p);")
+    edit(app, "        if let NetEvent::InventoryContentSaved { request, item, result } = ev {", "        if let NetEvent::InventoryContentSaved { request, item, result } = ev {\n            if self.twilight_script_saved(request, &result) {\n                return;\n            }")
     edit(app, "            Action::Mouselook => self.toggle_mouselook(),", "            Action::Mouselook => self.toggle_mouselook(),\n            Action::TwilightBuild => self.twilight_toggle_build(),")
     edit(app, "            Action::PhotoWindow => self.photo_window_shortcut(),", "            Action::PhotoWindow => self.twilight_photo(),")
     write("crates/aurora-viewer/src/app/twilight.rs", (ROOT / "overlay/twilight.rs").read_text())
     write("crates/aurora-viewer/src/app/twilight_state.rs", (ROOT / "overlay/twilight_state.rs").read_text())
+    write("crates/aurora-viewer/src/app/twilight_scripts.rs", (ROOT / "overlay/twilight_scripts.rs").read_text())
+    write("crates/aurora-viewer/src/app/script_files.rs", (ROOT / "overlay/script_files.rs").read_text())
+    edit("crates/aurora-viewer/src/imports/mod.rs", "mod file_picker;", "pub(crate) mod file_picker;")
+    picker = "crates/aurora-viewer/src/imports/file_picker.rs"
+    edit(picker, "pub(super) enum Kind {", "pub(crate) enum Kind {")
+    edit(picker, "pub(super) struct Cancellation", "pub(crate) struct Cancellation")
     write("crates/aurora-viewer/src/links.rs", (ROOT / "overlay/links.rs").read_text())
+
+    login = "crates/aurora-viewer/src/ui/login.rs"
+    edit(login, "mod chrome;", "mod chrome;\nmod twilight_background;")
+    edit(login, "pub fn draw_background(ui: &egui::Ui, p: &Palette) {", "pub fn draw_background(ui: &egui::Ui, p: &Palette) {\n    if twilight_background::paint(ui) {\n        return;\n    }")
+    write("crates/aurora-viewer/src/ui/login/twilight_background.rs", (ROOT / "overlay/twilight_background.rs").read_text())
+
+    inventory_view = "crates/aurora-viewer/src/ui/inventory/view.rs"
+    edit(inventory_view, "            separate_searches: false,", "            separate_searches: true,")
+    if "show_favorites: true" not in read(inventory_view):
+        raise ValueError("The Favorites tab must remain visible by default")
+    inventory = "crates/aurora-viewer/src/ui/inventory.rs"
+    edit(inventory, "pub struct InventoryUi {", "pub struct InventoryUi {\n    pub twilight_bulk_scripts: bool,\n    pub twilight_asset_workspace: bool,")
+    edit(inventory, "    floater.show(ctx, p, open, |ui| {\n        if let Some(dual) = dual.as_deref_mut() {", '''    floater.show(ctx, p, open, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            if super::widgets::action_button(ui, p, "file-import", aurora_i18n::tr!("twilight-script-title"), super::widgets::ActionKind::Flat, Vec2::new(0.0, 28.0)).clicked() {
+                st.twilight_bulk_scripts = true;
+            }
+            if super::widgets::action_button(ui, p, "cube-3d-sphere", aurora_i18n::tr!("twilight-asset-workspace"), super::widgets::ActionKind::Flat, Vec2::new(0.0, 28.0)).clicked() {
+                st.twilight_asset_workspace = true;
+            }
+        });
+        if let Some(dual) = dual.as_deref_mut() {''')
 
     edit(settings, "pub struct Settings {", "pub struct Settings {\n    /// Twilight: enter ordinary mouse-look once after login; local only.\n    pub twilight_first_person: bool,")
     edit(settings, "        Settings {\n            update_mode:", "        Settings {\n            twilight_first_person: true,\n            update_mode:")
@@ -189,13 +223,16 @@ def prepare(source: Path, verify_git: bool = True) -> dict[str, str]:
     from brand_icon import write_brand
     for path in write_brand(source):
         changes[path.relative_to(source).as_posix()] = path.read_bytes()
+    artwork = source / "assets/branding/twilight-login.png"
+    artwork.write_bytes((ROOT / "assets/twilight-login.png").read_bytes())
+    changes[artwork.relative_to(source).as_posix()] = artwork.read_bytes()
     result = {path: digest(data) for path, data in changes.items()}
     marker.write_text(json.dumps({"upstream": lock["commit"], "patch_sha256": patch_digest(), "files": result}, indent=2) + "\n")
     return result
 
 
 def patch_digest() -> str:
-    paths = [ROOT / "upstream.lock.json", *sorted((ROOT / "overlay").rglob("*")), Path(__file__), ROOT / "tools/brand_icon.py"]
+    paths = [ROOT / "upstream.lock.json", *sorted((ROOT / "overlay").rglob("*")), *sorted((ROOT / "assets").rglob("*")), Path(__file__), ROOT / "tools/brand_icon.py"]
     return digest(b"".join(p.relative_to(ROOT).as_posix().encode() + b"\0" + p.read_bytes() for p in paths if p.is_file()))
 
 

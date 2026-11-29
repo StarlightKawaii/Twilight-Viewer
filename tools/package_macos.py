@@ -49,7 +49,7 @@ def main() -> None:
         "CFBundleIconFile": "Twilight",
         "CFBundlePackageType": "APPL",
         "CFBundleShortVersionString": version.split("-")[0],
-        "CFBundleVersion": "0.1.0.1",
+        "CFBundleVersion": "2",
         "LSMinimumSystemVersion": "13.0",
         "LSApplicationCategoryType": "public.app-category.games",
         "LSSupportsGameMode": True,

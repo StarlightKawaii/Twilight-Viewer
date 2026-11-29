@@ -4,6 +4,7 @@ from pathlib import Path
 import math
 import struct
 import zlib
+import subprocess
 
 
 def png(size: int) -> bytes:
@@ -34,7 +35,8 @@ def png(size: int) -> bytes:
 def write_brand(source: Path) -> list[Path]:
     brand = source / "assets/branding"
     brand.mkdir(parents=True, exist_ok=True)
-    data = png(256)
+    original = Path(__file__).resolve().parents[1] / "assets/twilight-icon.png"
+    data = original.read_bytes() if original.exists() else png(256)
     written = []
     for path in sorted(brand.glob("*.png")):
         path.write_bytes(data)
@@ -47,7 +49,16 @@ def write_brand(source: Path) -> list[Path]:
     for path in sorted(brand.glob("*.svg")):
         path.write_text(svg)
         written.append(path)
-    large = png(1024)
+    if original.exists():
+        # Normalize the icon's representation for the macOS ic10 container.
+        # The original generated artwork is preserved in assets/.
+        normalized = brand / "twilight-icon-1024.png"
+        subprocess.run(["sips", "-z", "1024", "1024", str(original), "--out", str(normalized)],
+                       check=True, stdout=subprocess.DEVNULL)
+        written.append(normalized)
+        large = normalized.read_bytes()
+    else:
+        large = png(1024)
     icon = brand / "twilight.icns"
     icon.write_bytes(b"icns" + struct.pack(">I", len(large) + 16) + b"ic10" + struct.pack(">I", len(large) + 8) + large)
     written.append(icon)

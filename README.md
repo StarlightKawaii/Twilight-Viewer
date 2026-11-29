@@ -35,6 +35,18 @@ filters. Creator LUT packs whose grant specifically names Aurora are omitted
 from Twilight's executable pending clear permission for this fork. Existing
 licenses and acknowledgments remain with the source.
 
+## Inventory
+
+Inventory tabs keep their own name search and type filters. Separate searches
+are on by default. The Favourites tab is visible; right-click a folder and use
+the normal Add to Favourites action to choose what appears there. Favourite
+folders retain their contents. These use existing SL inventory features.
+
+## Appearance
+
+Twilight uses original moonlit forest login artwork and a matching
+crescent/aperture icon. See [asset details](docs/ASSETS.md).
+
 ## Mac build
 
 Requires an Apple Silicon Mac, macOS 13+, Xcode Command Line Tools, Git, Python 3
