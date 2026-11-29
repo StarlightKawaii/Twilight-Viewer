@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import plistlib
@@ -40,6 +41,19 @@ def main() -> None:
     target = macos / "twilight-viewer"
     shutil.copy2(binary, target)
     target.chmod(0o755)
+    def sha256(path: Path) -> str:
+        value = hashlib.sha256()
+        with path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                value.update(chunk)
+        return value.hexdigest()
+    input_sha = sha256(binary)
+    if sha256(target) != input_sha:
+        raise SystemExit("Copied executable differs before signing")
+    (resources / "binary-provenance.json").write_text(json.dumps({
+        "version": version, "input_sha256": input_sha,
+        "note": "Executable copied unchanged before the app's ad-hoc signature was applied.",
+    }, indent=2) + "\n")
     plist = {
         "CFBundleDevelopmentRegion": "en",
         "CFBundleName": "Twilight Viewer",
@@ -63,6 +77,22 @@ def main() -> None:
     shutil.copy2(source / "assets/branding/twilight.icns", resources / "Twilight.icns")
     for name in ["LICENSE", "NOTICE.md", "THIRD-PARTY-LICENSES.md"]:
         shutil.copy2(source / name, resources / name)
+    # Carry asset-specific grants with the app as well as its source archive.
+    # Preserve relative paths so links in the upstream NOTICE still work.
+    notices = resources / "upstream-notices"
+    for path in sorted(source.rglob("*")):
+        if not path.is_file() or path.is_symlink():
+            continue
+        rel = path.relative_to(source)
+        if any(part in {".git", "target", ".scratch"} for part in rel.parts):
+            continue
+        upper = path.name.upper()
+        license_file = any(word in upper for word in ["LICENSE", "LICENCE", "COPYING", "NOTICE", "COPYRIGHT"])
+        asset_readme = upper.startswith("README") and "assets" in rel.parts
+        if license_file or asset_readme:
+            dest = notices / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, dest)
     shutil.copy2(ROOT / "README.md", resources / "README.md")
     shutil.copytree(ROOT / "docs", resources / "docs")
     emoji = resources / "assets/emoji"

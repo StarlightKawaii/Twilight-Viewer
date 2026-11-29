@@ -5,9 +5,9 @@ Derived from Aurora Viewer, which includes credited ports of Linden Lab and
 other viewer code. This repository keeps a frozen upstream source revision
 and a small, reviewable set of Twilight changes.
 
-**Status:** private development build. The initial Apple Silicon build passed
-offline building and photography checks. The newer asset, script and mist
-changes are undergoing the next Mac build. Not approved or certified by Linden Lab.
+**Status:** private development build for Apple Silicon. Version 0.1.1-dev.1
+compiled and passed seven offline Mac launch/capture checks in run 46299180579.
+Live SL behavior is still unverified. Not approved or certified by Linden Lab.
 
 This software is not provided or supported by Linden Lab, the makers of Second Life.
 

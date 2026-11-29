@@ -1,0 +1,57 @@
+name: Package verified Mac binary
+
+on:
+  push:
+    branches: [packaging/review]
+  workflow_dispatch:
+    inputs:
+      source_run:
+        description: Successful Twilight Mac build run containing app and exact source
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  package:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Retrieve verified binary and exact upstream source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.source_run || '46299180579' }}
+        run: |
+          mkdir -p .build/incoming .build/source
+          gh run view "$SOURCE_RUN" --json conclusion,headSha > .build/source-run.json
+          python3 -c 'import json; d=json.load(open(".build/source-run.json")); assert d["conclusion"] == "success", "Source build must pass all checks"'
+          gh run download "$SOURCE_RUN" --name Twilight-Viewer-macos-arm64 --dir .build/incoming
+          tar -xzf .build/incoming/*-source.tar.gz -C .build/source
+          ditto -x -k .build/incoming/*-macos-arm64.zip .build/binary
+          mkdir -p upstream
+          cp -R .build/source/Twilight-Viewer/upstream/. upstream/
+          python3 -c 'import sys,json; sys.path.insert(0,"tools"); import prepare_source; assert json.load(open("upstream/.twilight-patched.json"))["patch_sha256"] == prepare_source.patch_digest(), "Overlay must match the verified binary source"'
+      - name: Package verified program with complete notices
+        run: |
+          python3 tools/package_macos.py --binary '.build/binary/Twilight Viewer.app/Contents/MacOS/twilight-viewer'
+          cp 'dist/Twilight Viewer.app/Contents/Resources/binary-provenance.json' dist/BINARY-PROVENANCE.json
+          python3 -c 'from pathlib import Path; p=Path("dist/Twilight Viewer.app/Contents/Resources/upstream-notices"); assert list(p.rglob("LICENSE-Inter.txt")); assert list(p.rglob("LICENSE-TYCHO2.md")); print("Font, artwork and source notices are included")'
+          cp .build/source-run.json dist/VERIFIED-BINARY.json
+          cd dist
+          shasum -a 256 *.zip *-source.tar.gz > SHA256SUMS.txt
+      - name: Keep test app, exact source and checksums
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Twilight-Viewer-macos-arm64-complete
+          path: |
+            dist/*.zip
+            dist/*-source.tar.gz
+            dist/SHA256SUMS.txt
+            dist/VERIFIED-BINARY.json
+            dist/BINARY-PROVENANCE.json
+          retention-days: 14
