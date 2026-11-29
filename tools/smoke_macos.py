@@ -4,12 +4,18 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import resource
+from smoke_image import check_scene
 
 root = Path(__file__).resolve().parents[1]
 binary = root / "dist/Twilight Viewer.app/Contents/MacOS/twilight-viewer"
 out = root / "test-output"
 out.mkdir(exist_ok=True)
 scenarios = [
+    ("chat", {"TWILIGHT_DEMO_CONTROLS": "chat"}, 760,
+     b"twilight-mmo chat=true requested=true eyes=true map=true"),
+    ("chat-hidden", {"TWILIGHT_DEMO_CONTROLS": "chat-hidden"}, 760,
+     b"twilight-mmo chat=false requested=false eyes=true map=true"),
     ("build", {"TWILIGHT_DEMO_CONTROLS": "build"}, 760,
      b"twilight-smoke build=true photo=false mouselook=false"),
     ("photo", {"TWILIGHT_DEMO_CONTROLS": "photo"}, 760,
@@ -25,15 +31,22 @@ scenarios = [
     ("mist-off", {"AURORA_DEMO_REZ_EFFECT": "cold", "AURORA_DEMO_POS": "129,134", "AURORA_REZ_EFFECT": "0", "TWILIGHT_MIST_CHECK": "1"}, 360,
      b"twilight-mist enabled=false faces=0"),
 ]
+def finder_limits():
+    # Reproduce Finder's low soft limit; the viewer must raise its own limit.
+    _, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    resource.setrlimit(resource.RLIMIT_NOFILE, (min(256, hard), hard))
+
 for mode, extra, frames, expected in scenarios:
     capture = out / f"twilight-{mode}.png"
-    env = dict(os.environ, AURORA_DEMO="1", AURORA_CAPTURE=str(capture),
+    env = dict(os.environ, AURORA_DEMO="1", TWILIGHT_OFFLINE_TEST="1", AURORA_CAPTURE=str(capture),
                AURORA_CAPTURE_EXIT="1", AURORA_CAPTURE_FRAMES=str(frames), **extra)
     result = subprocess.run([str(binary), "--title", f"Test Twilight {mode} offline"], env=env,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=180)
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=180, preexec_fn=finder_limits)
     (out / f"twilight-{mode}.log").write_bytes(result.stdout)
     if result.returncode != 0 or not capture.exists():
         raise SystemExit(f"Offline {mode} smoke test failed; see its log")
+    if re.search(rb'(?im)(?:ERROR[^\n]*(?:wgpu|metal|pipeline|queue)|Validation Error|XPC_ERROR_CONNECTION_INTERRUPTED|Too many open files|Device(?:Lost| lost)|Shader compilation failed)', result.stdout):
+        raise SystemExit(f"Offline {mode} reported a graphics/resource error; see its log")
     if expected not in result.stdout:
         raise SystemExit(f"Offline {mode} did not reach the requested state")
     if mode == "mist":
@@ -42,4 +55,6 @@ for mode, extra, frames, expected in scenarios:
             raise SystemExit("Mist did not reach any loading faces")
     if capture.read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
         raise SystemExit(f"Invalid {mode} capture")
+    stats = check_scene(capture)
+    print(f"Scene pixels: {stats}")
     print(f"Captured offline {mode} scene: {capture.name}")

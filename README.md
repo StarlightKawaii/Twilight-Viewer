@@ -122,3 +122,13 @@ to keep the upstream build and dependency graph intact.
 
 See [development policy](docs/POLICY.md) and [privacy notice](docs/PRIVACY.md).
 No public support service is offered for this private development build.
+
+### MMO interface
+
+Enter opens the translucent chat panel. Esc hides it and preserves drafts. Nearby, IMs and Groups use the normal Second Life conversations and permissions. The minimap starts at the top right. M opens the world map; I opens inventory. Right-click while aiming opens the existing object menu. B opens the normal Build tools and frees the pointer for selecting, moving, rotating, resizing and editing permitted objects. B again returns to first-person controls. The first-person camera follows the avatar eye midpoint. Settings remain rebindable.
+
+### M4 graphics repair
+
+Version 0.1.2 outlines the generated Metal `shade_pbr` function to avoid an Apple compiler abort observed on M4 / macOS 27.2.1. PBR calculations and Metal math options are unchanged. The viewer also raises only its own soft file limit, within the system limit. Offline tests reject graphics errors and black scene captures.
+
+With no menu open, Esc frees the pointer while keeping the first-person view. Esc from a clear screen again resumes mouse-look. An open chat or popup handles Esc first.

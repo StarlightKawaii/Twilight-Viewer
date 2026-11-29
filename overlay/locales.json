@@ -22,7 +22,10 @@
     "twilight-mist-title": "Fae arrival effects",
     "twilight-mist-enabled": "Enable fae mist",
     "twilight-mist-help": "Soft local mist while objects load. Reduced Motion disables it.",
-    "twilight-mist-strength": "Mist strength"
+    "twilight-mist-strength": "Mist strength",
+    "twilight-login-tagline": "Photography · Explore · Create",
+    "twilight-mmo-interface": "MMO chat and controls",
+    "twilight-mmo-interface-help": "Enter opens tabbed chat; Esc hides it. M opens the map, I opens inventory. Right-click an aimed object for its menu."
   },
   "fr": {
     "twilight-build-mode": "Basculer le mode construction",
@@ -47,7 +50,8 @@
     "twilight-mist-title": "Effets d’apparition féeriques",
     "twilight-mist-enabled": "Activer la brume féerique",
     "twilight-mist-help": "Brume locale pendant le chargement. Réduire les animations désactive cet effet.",
-    "twilight-mist-strength": "Intensité de la brume"
+    "twilight-mist-strength": "Intensité de la brume",
+    "twilight-login-tagline": "Photographie · Explorer · Créer"
   },
   "ja": {
     "twilight-build-mode": "建築モードの切り替え",
@@ -72,6 +76,7 @@
     "twilight-mist-title": "妖精の出現エフェクト",
     "twilight-mist-enabled": "妖精の霧を有効にする",
     "twilight-mist-help": "オブジェクトの読み込み中にローカルの柔らかい霧を表示します。動きを減らす設定で無効になります。",
-    "twilight-mist-strength": "霧の強さ"
+    "twilight-mist-strength": "霧の強さ",
+    "twilight-login-tagline": "写真 · 探索 · 創作"
   }
 }
