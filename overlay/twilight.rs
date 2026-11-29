@@ -84,6 +84,7 @@ impl App {
                 }
                 _ => {}
             }
+            eprintln!("twilight-mmo-bubbles shown={} opacity={}", self.chat_bubbles(), self.settings.chat_bubble_opacity);
             eprintln!("twilight-mmo chat={} requested={} eyes={} map={}",
                 self.panels.chat, self.twilight_input.chat_requested,
                 self.settings.camera.mouselook_follow_eyes, self.panels.minimap);

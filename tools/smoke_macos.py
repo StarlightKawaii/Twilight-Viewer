@@ -12,9 +12,9 @@ binary = root / "dist/Twilight Viewer.app/Contents/MacOS/twilight-viewer"
 out = root / "test-output"
 out.mkdir(exist_ok=True)
 scenarios = [
-    ("chat", {"TWILIGHT_DEMO_CONTROLS": "chat"}, 760,
+    ("chat", {"TWILIGHT_DEMO_CONTROLS": "chat", "AURORA_DEMO_TAGS": "voice", "AURORA_DEMO_CHAT_BUBBLES": "talk"}, 760,
      b"twilight-mmo chat=true requested=true eyes=true map=true"),
-    ("chat-hidden", {"TWILIGHT_DEMO_CONTROLS": "chat-hidden"}, 760,
+    ("chat-hidden", {"TWILIGHT_DEMO_CONTROLS": "chat-hidden", "AURORA_DEMO_TAGS": "voice", "AURORA_DEMO_CHAT_BUBBLES": "talk"}, 760,
      b"twilight-mmo chat=false requested=false eyes=true map=true"),
     ("build", {"TWILIGHT_DEMO_CONTROLS": "build"}, 760,
      b"twilight-smoke build=true photo=false mouselook=false"),
@@ -49,6 +49,10 @@ for mode, extra, frames, expected in scenarios:
         raise SystemExit(f"Offline {mode} reported a graphics/resource error; see its log")
     if expected not in result.stdout:
         raise SystemExit(f"Offline {mode} did not reach the requested state")
+    if mode in ("chat", "chat-hidden"):
+        bubble_state = b"false" if mode == "chat" else b"true"
+        if b"twilight-mmo-bubbles shown=" + bubble_state not in result.stdout:
+            raise SystemExit(f"Offline {mode} did not switch nearby speech bubbles correctly")
     if mode == "mist":
         match = re.search(rb"twilight-mist enabled=true faces=(\d+)", result.stdout)
         if not match or int(match[1]) == 0:

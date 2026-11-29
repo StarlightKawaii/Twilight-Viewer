@@ -137,11 +137,27 @@ def prepare(source: Path, verify_git: bool = True) -> dict[str, str]:
     edit(settings, "    pub twilight_first_person: bool,", "    pub twilight_first_person: bool,\n    pub twilight_mmo_interface: bool,\n    pub twilight_profile_version: u32,")
     edit(settings, "            twilight_first_person: true,", "            twilight_first_person: true,\n            twilight_mmo_interface: true,\n            twilight_profile_version: 0,")
     edit(settings, "            chat_bar: ChatBar::Always,\n            former_autohide_chat_bar: None,", "            chat_bar: ChatBar::ConversationsOnly,\n            former_autohide_chat_bar: None,")
+    edit(settings, "            chat_bubbles: false,", "            chat_bubbles: true,")
+    edit(settings, "            chat_bubble_opacity: 0.5,", "            chat_bubble_opacity: 0.45,")
+    edit(app, "    fn chat_bubbles(&self) -> bool {", """    fn chat_bubbles(&self) -> bool {
+        // Nearby speech only; private IM/group sessions never enter BubbleChat.
+        if self.settings.twilight_mmo_interface && (self.panels.chat || self.twilight_input.chat_requested) { return false; }""")
+    bubbles = "crates/aurora-viewer/src/ui/chat_bubbles.rs"
+    edit(bubbles, "    let alpha = distance_alpha(distance);\n    if alpha <= 0.0 {", "    let mut alpha = distance_alpha(distance);\n    if alpha <= 0.0 {")
+    edit(bubbles, "    let lines: Vec<_> = frame.chat.lines(&id, frame.now).collect();", """    let lines: Vec<_> = frame.chat.lines(&id, frame.now).collect();
+    // Fade the final three seconds, preserving the normal lifetime and text.
+    if !typing && let Some((latest, _)) = lines.last() {
+        let remaining = crate::world::bubble_chat::LINE_SECONDS
+            - frame.now.saturating_duration_since(latest.said).as_secs_f32();
+        alpha *= (remaining / 3.0).clamp(0.0, 1.0);
+    }""")
     edit(settings, "            conversations_opacity: 1.0,", "            conversations_opacity: 0.62,")
     edit(settings, "        s.new_profile = new_profile;\n        s.finished(newer)", """        s.new_profile = new_profile;
         let mut s = s.finished(newer);
-        if s.twilight_profile_version < 2 {
-            s.twilight_profile_version = 2;
+        if s.twilight_profile_version < 3 {
+            s.twilight_profile_version = 3;
+            s.chat_bubbles = true;
+            s.chat_bubble_opacity = 0.45;
             s.camera.mouselook_follow_eyes = true;
             s.camera.show_interface_in_mouselook = true;
             s.show_minimap = true;
