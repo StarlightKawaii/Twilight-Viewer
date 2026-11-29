@@ -3,6 +3,10 @@
 #[derive(Default)]
 pub(crate) struct TwilightInput {
     arrived: bool,
+    pub(crate) shift_run: bool,
+    pub(crate) acoustic_closed: bool,
+    motion_skip: u8,
+    pub(crate) demo_expected_view: Option<(f32, f32)>,
     pub(crate) chat_requested: bool,
     pub(crate) pointer_menu: bool,
     pub(crate) pointer_unlocked: bool,
@@ -12,6 +16,24 @@ pub(crate) struct TwilightInput {
 }
 
 impl TwilightInput {
+    /// Returns a transition only: holding a modifier must not spam the grid.
+    pub(crate) fn hold_run(&mut self, held: bool, allowed: bool) -> Option<bool> {
+        let next = held && allowed;
+        if next == self.shift_run { return None; }
+        self.shift_run = next;
+        Some(next)
+    }
+
+    /// Discard the cursor warp and one queued sample when capture changes.
+    /// This is event based, so low frame rates cannot expire the guard early.
+    pub(crate) fn pointer_transition(&mut self) { self.motion_skip = 2; }
+
+    pub(crate) fn accept_pointer_motion(&mut self, captured: bool, free: bool) -> bool {
+        if !captured || free { return false; }
+        if self.motion_skip > 0 { self.motion_skip -= 1; return false; }
+        true
+    }
+
     /// A user who releases the pointer keeps it, even when focus returns.
     pub(crate) fn arrival(&mut self, world: bool, ready: bool) -> bool {
         if !world {
@@ -49,4 +71,33 @@ mod tests {
         assert!(!input.demo_action_done);
         assert!(input.arrival(true, true));
     }
+
+    #[test]
+    fn held_shift_releases_for_typing_focus_loss_and_key_up() {
+        let mut input = TwilightInput::default();
+        assert_eq!(input.hold_run(false, true), None);
+        assert_eq!(input.hold_run(true, true), Some(true));
+        assert_eq!(input.hold_run(true, true), None);
+        assert_eq!(input.hold_run(true, false), Some(false));
+        assert!(!input.shift_run);
+        assert_eq!(input.hold_run(false, false), None);
+        assert_eq!(input.hold_run(true, true), Some(true));
+        assert_eq!(input.hold_run(false, true), Some(false));
+    }
+
+    #[test]
+    fn free_cursor_and_recapture_warp_never_become_camera_motion() {
+        let mut input = TwilightInput::default();
+        input.pointer_transition();
+        assert!(!input.accept_pointer_motion(false, true));
+        assert!(!input.accept_pointer_motion(false, false));
+        assert!(!input.accept_pointer_motion(true, true));
+        assert!(!input.accept_pointer_motion(true, false));
+        assert!(!input.accept_pointer_motion(true, false));
+        assert!(input.accept_pointer_motion(true, false));
+        assert!(input.accept_pointer_motion(true, false));
+        input.pointer_transition();
+        assert!(!input.accept_pointer_motion(true, false));
+    }
+
 }

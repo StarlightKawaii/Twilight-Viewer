@@ -3,7 +3,7 @@ A quiet place to explore, create and take photographs in Second Life. Twilight i
 [Twilight project](https://github.com/annawolf8a/Twilight-Viewer)
 
 ## Photography and first-person controls
-Press Enter for chat, M for the full map, and I for inventory. Right-click an object in your sights for its menu. Press P to open photography. Press B to open building tools and free the pointer. Escape releases mouse-look. Change these keys in Preferences.
+Hold Shift to run, press C to crouch, and Space to jump. Press V for first-person or third-person view. Press Enter for chat, M for the full map, and I for inventory. Right-click an object in your sights for its menu. Press P to open photography. Press B to open building tools and free the pointer. Escape frees the pointer while keeping your camera angle. Recent nearby messages stay in see-through bubbles at the lower left when chat is closed. Change these keys in Preferences.
 [Controls](https://github.com/annawolf8a/Twilight-Viewer#controls)
 
 ## Your creative workspace
