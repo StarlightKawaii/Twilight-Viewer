@@ -5,8 +5,9 @@ Derived from Aurora Viewer, which includes credited ports of Linden Lab and
 other viewer code. This repository keeps a frozen upstream source revision
 and a small, reviewable set of Twilight changes.
 
-**Status:** source implementation in progress. No Twilight binary has yet been
-compiled, launched or validated. Not approved or certified by Linden Lab.
+**Status:** private development build. The initial Apple Silicon build passed
+offline building and photography checks. The newer asset, script and mist
+changes are undergoing the next Mac build. Not approved or certified by Linden Lab.
 
 This software is not provided or supported by Linden Lab, the makers of Second Life.
 
@@ -42,10 +43,29 @@ are on by default. The Favourites tab is visible; right-click a folder and use
 the normal Add to Favourites action to choose what appears there. Favourite
 folders retain their contents. These use existing SL inventory features.
 
+Use **Bulk script import** at the top of Inventory to choose many local .lsl
+files or a folder. Select a destination inventory folder, then press Import.
+The queue creates new scripts one at a time, shows each result and lets you
+cancel pending files. An unconfirmed upload stops the queue so it cannot
+silently create duplicate copies. Files must use UTF-8 text. Scripts are not
+run in the world by the importer.
+
+Use **Asset Workspace** beside it to inspect local meshes, textures and
+materials. The existing 3D preview supports orbiting, panning and zooming.
+Local previews do not upload the asset. Applying a preview to a world object
+or placing a prim is a separate action with the normal permissions. Previewing
+an arbitrary inventory object before rez is limited to the asset data SL
+legitimately supplies; protected contents are never extracted.
+
 ## Appearance
 
 Twilight uses original moonlit forest login artwork and a matching
 crescent/aperture icon. See [asset details](docs/ASSETS.md).
+
+Loading objects use soft lavender and silver fae mist with sparse warm lights.
+The effect is see-through and fades into the arriving texture. Preferences >
+Camera contains its strength and enable controls. Reduced motion disables it.
+This changes only local rendering; no effect data is written into shared assets.
 
 ## Mac build
 

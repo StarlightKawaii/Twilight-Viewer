@@ -26,6 +26,10 @@ impl App {
             && self.media.focus.is_none()
             && !self.web_has_focus();
         let world = self.in_world();
+        if self.demo && world && self.frame_count == 350 && std::env::var_os("TWILIGHT_MIST_CHECK").is_some() {
+            let mist_faces = self.scene.gpu.iter().flat_map(|g| &g.faces).filter(|f| f.rez_mist).count();
+            eprintln!("twilight-mist enabled={} faces={mist_faces}", self.scene.rez.enabled);
+        }
         if self.twilight_input.arrival(world, ready)
             && !self.camera.mouselook()
             && !self.rlva_refuses_shortcut(Action::Mouselook)
@@ -39,12 +43,23 @@ impl App {
             match std::env::var("TWILIGHT_DEMO_CONTROLS").as_deref() {
                 Ok("build") => self.twilight_toggle_build(),
                 Ok("photo") => self.twilight_photo(),
+                Ok("bulk") => {
+                    if self.camera.mouselook() { self.toggle_mouselook(); }
+                    self.twilight_scripts_demo();
+                }
+                Ok("asset") => {
+                    if self.camera.mouselook() { self.toggle_mouselook(); }
+                    self.inventory_ui.twilight_asset_workspace = true;
+                }
                 _ => {}
             }
             eprintln!(
                 "twilight-smoke build={} photo={} mouselook={}",
                 self.build.open, self.panels.snapshot, self.camera.mouselook()
             );
+            if std::env::var("TWILIGHT_DEMO_CONTROLS").as_deref() == Ok("bulk") {
+                eprintln!("twilight-bulk-ui open={}", self.twilight_scripts_demo_open());
+            }
         }
     }
 

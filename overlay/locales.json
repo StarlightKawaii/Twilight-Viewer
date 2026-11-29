@@ -18,7 +18,11 @@
     "twilight-script-cancelled": "Cancelled",
     "twilight-script-unknown": "Unconfirmed — check inventory",
     "twilight-script-timeout": "The server did not confirm the last upload. The queue stopped. Check your inventory before retrying that file; it may already exist.",
-    "twilight-script-folder-denied": "Select a writable folder in your inventory, then choose Use selected inventory folder."
+    "twilight-script-folder-denied": "Select a writable folder in your inventory, then choose Use selected inventory folder.",
+    "twilight-mist-title": "Fae arrival effects",
+    "twilight-mist-enabled": "Enable fae mist",
+    "twilight-mist-help": "Soft local mist while objects load. Reduced Motion disables it.",
+    "twilight-mist-strength": "Mist strength"
   },
   "fr": {
     "twilight-build-mode": "Basculer le mode construction",
@@ -39,7 +43,11 @@
     "twilight-script-cancelled": "Annulé",
     "twilight-script-unknown": "Non confirmé — vérifier l’inventaire",
     "twilight-script-timeout": "Le serveur n’a pas confirmé le dernier envoi. La file est arrêtée. Vérifiez l’inventaire avant de réessayer : le fichier peut déjà être présent.",
-    "twilight-script-folder-denied": "Sélectionnez un dossier modifiable de l’inventaire, puis utilisez le bouton du dossier sélectionné."
+    "twilight-script-folder-denied": "Sélectionnez un dossier modifiable de l’inventaire, puis utilisez le bouton du dossier sélectionné.",
+    "twilight-mist-title": "Effets d’apparition féeriques",
+    "twilight-mist-enabled": "Activer la brume féerique",
+    "twilight-mist-help": "Brume locale pendant le chargement. Réduire les animations désactive cet effet.",
+    "twilight-mist-strength": "Intensité de la brume"
   },
   "ja": {
     "twilight-build-mode": "建築モードの切り替え",
@@ -60,6 +68,10 @@
     "twilight-script-cancelled": "キャンセル済み",
     "twilight-script-unknown": "未確認：インベントリを確認",
     "twilight-script-timeout": "サーバーから完了の確認が届かないため停止しました。再試行前にインベントリを確認してください。すでに作成されている可能性があります。",
-    "twilight-script-folder-denied": "書き込み可能なインベントリフォルダーを選択し、保存先に指定してください。"
+    "twilight-script-folder-denied": "書き込み可能なインベントリフォルダーを選択し、保存先に指定してください。",
+    "twilight-mist-title": "妖精の出現エフェクト",
+    "twilight-mist-enabled": "妖精の霧を有効にする",
+    "twilight-mist-help": "オブジェクトの読み込み中にローカルの柔らかい霧を表示します。動きを減らす設定で無効になります。",
+    "twilight-mist-strength": "霧の強さ"
   }
 }

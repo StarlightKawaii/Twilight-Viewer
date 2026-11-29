@@ -37,7 +37,7 @@ jobs:
           restore-keys: twilight-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('upstream/Cargo.lock', 'upstream/rust-toolchain.toml') }}-
       - name: Compile and package Apple Silicon viewer
         run: bash tools/build-macos.sh
-      - name: Offline build and photography smoke tests
+      - name: Offline controls, workspaces and mist smoke tests
         run: python3 tools/smoke_macos.py
       - name: Keep build and exact source
         if: success()

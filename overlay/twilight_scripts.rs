@@ -75,6 +75,20 @@ impl BulkScripts {
 }
 
 impl App {
+    pub(super) fn twilight_scripts_demo_open(&self) -> bool { self.twilight_scripts.open }
+
+    // UI-only fixture. This path is called solely by the offline demo and
+    // never starts a queue, opens a picker or sends a network command.
+    pub(super) fn twilight_scripts_demo(&mut self) {
+        if !self.demo { return; }
+        self.twilight_scripts.open = true;
+        self.twilight_scripts.rows = vec![
+            Row { path: PathBuf::from("Fae lantern.lsl"), status: Status::Done },
+            Row { path: PathBuf::from("Moon gate.lsl"), status: Status::Waiting },
+            Row { path: PathBuf::from("Misty garden.lsl"), status: Status::Cancelled },
+        ];
+    }
+
     pub(super) fn twilight_scripts_frame(&mut self) {
         if !self.in_world() {
             self.twilight_scripts.stop();

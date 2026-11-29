@@ -106,6 +106,8 @@ def prepare(source: Path, verify_git: bool = True) -> dict[str, str]:
 
     edit(settings, "pub struct Settings {", "pub struct Settings {\n    /// Twilight: enter ordinary mouse-look once after login; local only.\n    pub twilight_first_person: bool,")
     edit(settings, "        Settings {\n            update_mode:", "        Settings {\n            twilight_first_person: true,\n            update_mode:")
+    edit(settings, "    pub twilight_first_person: bool,", "    pub twilight_first_person: bool,\n    pub twilight_fae_mist: bool,\n    pub twilight_mist_strength: f32,")
+    edit(settings, "            twilight_first_person: true,", "            twilight_first_person: true,\n            twilight_fae_mist: true,\n            twilight_mist_strength: 0.55,")
     edit(settings, "            keybinds: Default::default(),", "            keybinds: crate::keybinds::KeyBindings::twilight(),")
     edit(keys, "    Mouselook,\n    ResetCamera,", "    Mouselook,\n    /// Twilight: toggle the existing building tools and release the pointer.\n    TwilightBuild,\n    ResetCamera,")
     edit(keys, "                    (Action::Mouselook, aurora_i18n::tr!(\"common-mouselook\")),", "                    (Action::Mouselook, aurora_i18n::tr!(\"common-mouselook\")),\n                    (Action::TwilightBuild, aurora_i18n::tr!(\"twilight-build-mode\")),")
@@ -133,6 +135,51 @@ def prepare(source: Path, verify_git: bool = True) -> dict[str, str]:
                     tr!("twilight-first-person-help"),
                     &field!(twilight_first_person),
                 );''')
+    edit(camera, '            cx.group(tr!("common-camera-movement"), |cx| {', '''            cx.group(tr!("twilight-mist-title"), |cx| {
+                cx.toggle(tr!("twilight-mist-enabled"), tr!("twilight-mist-help"), &field!(twilight_fae_mist));
+                cx.slider(tr!("twilight-mist-strength"), tr!("twilight-mist-help"), &field!(twilight_mist_strength), 0.0..=1.0, "");
+            });
+            cx.group(tr!("common-camera-movement"), |cx| {''')
+
+    # A transient per-face flag routes mist through the normal blended pool.
+    # The source material fields are untouched, and face_mode recomputes the
+    # real current pass when the effect ends, including concurrent alpha edits.
+    scene = "crates/aurora-viewer/src/scene/mod.rs"
+    edit(scene, "    pub rez_glow: bool,", "    pub rez_glow: bool,\n    pub rez_mist: bool,")
+    for path in sorted((source / "crates/aurora-viewer/src").rglob("*.rs")):
+        rel = path.relative_to(source).as_posix()
+        text = read(rel)
+        changed = re.sub(r"(?m)^(\s*)rez_glow: ([^,\n]+),", r"\1rez_glow: \2,\n\1rez_mist: false,", text)
+        if changed != text:
+            write(rel, changed)
+    edit(scene, "    (pass, pool)\n}", "    if f.rez_mist && pass != Pass::Hidden && !f.water_exclusion() {\n        pass = Pass::Blend;\n    }\n    (pass, pool)\n}")
+    rez = "crates/aurora-viewer/src/scene/rez.rs"
+    edit(rez, "    for f in faces {\n        renderer.records.set_rez(f.record, value);", "    for f in faces {\n        let mist = value[1] & 0xff != rez_mode::NONE && value[1] & 0xff != rez_mode::GLINT;\n        changed |= f.rez_mist != mist;\n        f.rez_mist = mist;\n        renderer.records.set_rez(f.record, value);")
+    edit(rez, "            if rez_faces(renderer, &mut g.faces, value, glow) {", '''            let mut changed = rez_faces(renderer, &mut g.faces, value, glow);
+            for (fi, face) in g.faces.iter_mut().enumerate() {
+                let (pass, pool) = super::face_mode(face, &self.textures.alpha_by_slot, &self.textures.alpha_channel_by_slot, !g.rigged && !g.hud);
+                if face.pass != pass || face.glow_pool != pool {
+                    face.pass = pass;
+                    face.glow_pool = pool;
+                    changed = true;
+                    if let Some(mut record) = renderer.records.get(face.record).copied() {
+                        record.flags[0] = (record.flags[0] & !(aurora_render::flags::ALPHA_BLEND | aurora_render::flags::ALPHA_MASK)) | face.record_flags();
+                        renderer.records.set(face.record, record);
+                    }
+                    renderer.records.set_face(face.record, super::cull_face(face, m, fi == 0));
+                }
+            }
+            if changed {''')
+    edit(app, "self.scene.rez.enabled = rez_env.unwrap_or(!self.settings.classic_rez_effect && !self.settings.reduce_motion);", "self.scene.rez.enabled = self.settings.twilight_fae_mist && self.settings.twilight_mist_strength.is_finite() && self.settings.twilight_mist_strength > 0.0 && !self.settings.reduce_motion && rez_env.unwrap_or(!self.settings.classic_rez_effect);")
+    edit(app, "                let mut g = self.palette.aurora_gradient().map(|c| egui::Rgba::from(c).to_array());", '''                let strength = if self.settings.twilight_mist_strength.is_finite() { self.settings.twilight_mist_strength.clamp(0.0, 1.0) } else { 0.55 };
+                // Effect content: moonlit lavender, warm motes and silver mist.
+                let mut g = [[0.72, 0.61, 0.90, 4.0], [0.95, 0.85, 0.66, 1.0], [0.65, 0.73, 0.86, strength]];''')
+    edit(app, "                g[0][3] = style;", "                let _ = style; // Legacy diagnostic style is superseded by Twilight mist.\n                g[0][3] = 4.0;")
+    shader = "crates/aurora-render/src/shaders/object.wgsl"
+    edit(shader, "fn rez_apply(rec: DrawRecord, in: VsOut, n: vec3<f32>, col: vec3<f32>) -> vec3<f32> {", "fn rez_apply(rec: DrawRecord, in: VsOut, n: vec3<f32>, col: vec3<f32>) -> vec3<f32> {\n    if (u32(frame.rez_gradient[0].w) == 4u && frame.rez_gradient[1].w >= 0.5) {\n        return twilight_mist_color(rec, in, col);\n    }")
+    edit(shader, "fn rez_alpha(rec: DrawRecord, in: VsOut) -> f32 {", "fn rez_alpha(rec: DrawRecord, in: VsOut) -> f32 {\n    if (u32(frame.rez_gradient[0].w) == 4u && frame.rez_gradient[1].w >= 0.5) {\n        return twilight_mist_alpha(rec, in);\n    }")
+    edit(shader, "fn rez_glow(rec: DrawRecord, in: VsOut) -> f32 {", "fn rez_glow(rec: DrawRecord, in: VsOut) -> f32 {\n    if (u32(frame.rez_gradient[0].w) == 4u) {\n        if (frame.rez_gradient[1].w < 0.5 || (rec.rez.y & 0xffu) == 0u) { return 0.0; }\n        let mist = twilight_mist(in.world_pos, f32(frame.anim_clock.x) * 0.001);\n        return mist.y * frame.rez_gradient[2].w * (1.0 - twilight_reveal(rec, in)) * 0.12;\n    }")
+    write(shader, read(shader) + "\n" + (ROOT / "overlay/fae_mist.wgsl").read_text())
 
     updater = "crates/aurora-viewer/src/updater.rs"
     text = read(updater)
@@ -198,6 +245,8 @@ def prepare(source: Path, verify_git: bool = True) -> dict[str, str]:
         # The upstream team badge is attribution, not this fork's identity.
         text = "".join(line if line.startswith("nameplate-aurora-staff-tooltip =") else line.replace("Aurora Viewer", "Twilight Viewer") for line in original.splitlines(keepends=True))
         text = text.replace("aurora-viewer.org", "github.com/annawolf8a/Twilight-Viewer")
+        if path.stem == "en":
+            text = once(text, "import-local = Local previews", "import-local = Asset Workspace", rel)
         additions = locales.get(path.stem, {})
         if additions:
             text += "\n# Twilight additions\n" + "\n".join(f"{key} = {value}" for key, value in additions.items()) + "\n"
@@ -210,7 +259,7 @@ def prepare(source: Path, verify_git: bool = True) -> dict[str, str]:
     notice = "NOTICE.md"
     write(notice, read(notice) + "\n\n## Twilight Viewer modifications — 2026-11-29\n\n"
           "This is a modified build derived from Aurora Viewer v0.9.13. "
-          "Twilight adds local first-person/building controls, separate product "
+          "Twilight adds local first-person/building controls, inventory workspaces, fae mist, separate product "
           "identity and Mac packaging. Original notices above are preserved. "
           "Twilight modifications are GPL-3.0-or-later. No endorsement by the "
           "Aurora team, other viewer projects or Linden Lab is implied.\n")
