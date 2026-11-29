@@ -150,7 +150,6 @@ def prepare(source: Path, verify_git: bool = True) -> dict[str, str]:
             s.conversations_active_opacity_override = false;
             s.conversations_own_windows = false;
             use crate::keybinds::Action;
-            use winit::keyboard::KeyCode;
             let defaults = crate::keybinds::KeyBindings::twilight();
             for action in [Action::Mouselook, Action::WorldMap, Action::Inventory] {
                 for (slot, binding) in defaults.get(action).into_iter().enumerate() {
@@ -176,9 +175,9 @@ def prepare(source: Path, verify_git: bool = True) -> dict[str, str]:
     edit("crates/aurora-viewer/src/app/cursor_hold.rs", "    pub(super) fn mouselook_capture_enabled(&self) -> bool {", "    pub(super) fn mouselook_capture_enabled(&self) -> bool {\n        if self.twilight_pointer_free() { return false; }")
     edit(app, "    fn mouselook_right_button(&mut self, pressed: bool, over_ui: bool) -> bool {", """    fn mouselook_right_button(&mut self, pressed: bool, over_ui: bool) -> bool {
         if self.settings.twilight_mmo_interface && self.camera.mouselook() && self.in_world() {
-            if pressed && !over_ui && !self.twilight_pointer_free() {
+            if pressed && !over_ui && self.context_menu.is_none() {
                 self.twilight_stop_held_movement();
-                if let Some(g) = &self.gfx {
+                if !self.twilight_pointer_free() && let Some(g) = &self.gfx {
                     let size = g.window.inner_size();
                     self.cursor_pos = (size.width as f32 / 2.0, size.height as f32 / 2.0);
                 }
