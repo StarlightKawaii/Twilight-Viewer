@@ -1,7 +1,8 @@
 # Twilight Viewer development privacy notice
 
 Twilight is a modified Aurora-based viewer. It is a private development build,
-not a released or approved viewer. No account is needed to download its source.
+not a released or approved viewer. Its repository is private; access uses your
+GitHub account. A Second Life account is not needed to inspect the source.
 
 The viewer sends normal login, simulator, asset and required viewer-statistics
 traffic to Second Life. Passwords are sent only through the selected grid's

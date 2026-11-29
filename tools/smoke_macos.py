@@ -18,11 +18,11 @@ scenarios = [
      b"twilight-bulk-ui open=true"),
     ("asset", {"TWILIGHT_DEMO_CONTROLS": "asset", "AURORA_DEMO_IMPORTS": "local-mesh"}, 760,
      b"twilight-smoke build=false photo=false mouselook=false"),
-    ("mist", {"AURORA_DEMO_REZ_EFFECT": "1", "AURORA_DEMO_POS": "129,134", "AURORA_REZ_EFFECT": "1", "TWILIGHT_MIST_CHECK": "1"}, 360,
+    ("mist", {"AURORA_DEMO_REZ_EFFECT": "cold", "AURORA_DEMO_POS": "129,134", "AURORA_REZ_EFFECT": "1", "TWILIGHT_MIST_CHECK": "1"}, 360,
      b"twilight-mist enabled=true"),
-    ("mist-loaded", {"AURORA_DEMO_REZ_EFFECT": "1", "AURORA_DEMO_POS": "129,134", "AURORA_REZ_EFFECT": "1", "TWILIGHT_MIST_CHECK": "1"}, 760,
+    ("mist-loaded", {"AURORA_DEMO_REZ_EFFECT": "cold", "AURORA_DEMO_POS": "129,134", "AURORA_REZ_EFFECT": "1", "TWILIGHT_MIST_CHECK": "1"}, 600,
      b"twilight-mist enabled=true"),
-    ("mist-off", {"AURORA_DEMO_REZ_EFFECT": "1", "AURORA_DEMO_POS": "129,134", "AURORA_REZ_EFFECT": "0", "TWILIGHT_MIST_CHECK": "1"}, 360,
+    ("mist-off", {"AURORA_DEMO_REZ_EFFECT": "cold", "AURORA_DEMO_POS": "129,134", "AURORA_REZ_EFFECT": "0", "TWILIGHT_MIST_CHECK": "1"}, 360,
      b"twilight-mist enabled=false faces=0"),
 ]
 for mode, extra, frames, expected in scenarios:

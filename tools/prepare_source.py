@@ -145,6 +145,10 @@ def prepare(source: Path, verify_git: bool = True) -> dict[str, str]:
     # The source material fields are untouched, and face_mode recomputes the
     # real current pass when the effect ends, including concurrent alpha edits.
     scene = "crates/aurora-viewer/src/scene/mod.rs"
+    edit(scene, "pub mod rez;", "pub mod rez;\nmod twilight_mist;")
+    write("crates/aurora-viewer/src/scene/twilight_mist.rs", (ROOT / "overlay/scene_mist.rs").read_text())
+    edit(scene, "pub struct Scene {", "pub struct Scene {\n    twilight_mist_enabled: bool,")
+    edit(scene, "        Scene {\n            snow_detail:", "        Scene {\n            twilight_mist_enabled: false,\n            snow_detail:")
     edit(scene, "    pub rez_glow: bool,", "    pub rez_glow: bool,\n    pub rez_mist: bool,")
     for path in sorted((source / "crates/aurora-viewer/src").rglob("*.rs")):
         rel = path.relative_to(source).as_posix()
@@ -154,9 +158,16 @@ def prepare(source: Path, verify_git: bool = True) -> dict[str, str]:
             write(rel, changed)
     edit(scene, "    (pass, pool)\n}", "    if f.rez_mist && pass != Pass::Hidden && !f.water_exclusion() {\n        pass = Pass::Blend;\n    }\n    (pass, pool)\n}")
     rez = "crates/aurora-viewer/src/scene/rez.rs"
+    before = "let (pass, pool) = face_mode(f, alpha, channel, object_auto_mask);"
+    text = read(scene)
+    if text.count(before) != 2:
+        raise ValueError("Expected both fresh-face and texture-change classifiers")
+    write(scene, text.replace(before, "f.rez_mist = twilight_mist::face_enabled(self.twilight_mist_enabled, &self.textures, renderer, f);\n            " + before))
+    edit(scene, "        self.rez_first_texels(renderer, &changed);", "        self.rez_first_texels(renderer, &changed);\n        self.reclassify_slots(renderer, &changed);")
     edit(rez, "    for f in faces {\n        renderer.records.set_rez(f.record, value);", "    for f in faces {\n        let mist = value[1] & 0xff != rez_mode::NONE && value[1] & 0xff != rez_mode::GLINT;\n        changed |= f.rez_mist != mist;\n        f.rez_mist = mist;\n        renderer.records.set_rez(f.record, value);")
     edit(rez, "            if rez_faces(renderer, &mut g.faces, value, glow) {", '''            let mut changed = rez_faces(renderer, &mut g.faces, value, glow);
             for (fi, face) in g.faces.iter_mut().enumerate() {
+                face.rez_mist = super::twilight_mist::face_enabled(self.twilight_mist_enabled, &self.textures, renderer, face);
                 let (pass, pool) = super::face_mode(face, &self.textures.alpha_by_slot, &self.textures.alpha_channel_by_slot, !g.rigged && !g.hud);
                 if face.pass != pass || face.glow_pool != pool {
                     face.pass = pass;
@@ -164,13 +175,21 @@ def prepare(source: Path, verify_git: bool = True) -> dict[str, str]:
                     changed = true;
                     if let Some(mut record) = renderer.records.get(face.record).copied() {
                         record.flags[0] = (record.flags[0] & !(aurora_render::flags::ALPHA_BLEND | aurora_render::flags::ALPHA_MASK)) | face.record_flags();
+                        if !g.rigged && !g.hud { record.set_layer_rank(super::stacked_layer_rank(pass, face.te_index)); }
                         renderer.records.set(face.record, record);
                     }
                     renderer.records.set_face(face.record, super::cull_face(face, m, fi == 0));
+                    self.pick.changed(m);
                 }
             }
             if changed {''')
+    edit(rez, "face_fades: Vec<(u32, [u32; 4], Instant)>", "face_fades: Vec<(u32, [u32; 4], Instant, u32)>")
+    edit(rez, "self.rez.face_fades.push((f.record, fade, now + FADE + SWEEP_TAIL));", "self.rez.face_fades.push((f.record, fade, now + FADE + SWEEP_TAIL, f.base_slot));")
+    edit(rez, "        rez.face_fades.retain(|&(record, value, until)| {", "        let mut faded_slots = Vec::new();\n        rez.face_fades.retain(|&(record, value, until, slot)| {")
+    edit(rez, "                renderer.records.set_rez(record, [0; 4]);", "                renderer.records.set_rez(record, [0; 4]);\n                faded_slots.push(slot);")
+    edit(rez, "        if !rez.enabled {\n            let roots:", "        self.reclassify_slots(renderer, &faded_slots);\n        if !rez.enabled {\n            let roots:")
     edit(app, "self.scene.rez.enabled = rez_env.unwrap_or(!self.settings.classic_rez_effect && !self.settings.reduce_motion);", "self.scene.rez.enabled = self.settings.twilight_fae_mist && self.settings.twilight_mist_strength.is_finite() && self.settings.twilight_mist_strength > 0.0 && !self.settings.reduce_motion && rez_env.unwrap_or(!self.settings.classic_rez_effect);")
+    edit(app, "            self.scene.rez.log = self.demo;", "            self.scene.set_twilight_mist(&mut gfx.renderer, self.scene.rez.enabled);\n            self.scene.rez.log = self.demo;")
     edit(app, "                let mut g = self.palette.aurora_gradient().map(|c| egui::Rgba::from(c).to_array());", '''                let strength = if self.settings.twilight_mist_strength.is_finite() { self.settings.twilight_mist_strength.clamp(0.0, 1.0) } else { 0.55 };
                 // Effect content: moonlit lavender, warm motes and silver mist.
                 let mut g = [[0.72, 0.61, 0.90, 4.0], [0.95, 0.85, 0.66, 1.0], [0.65, 0.73, 0.86, strength]];''')

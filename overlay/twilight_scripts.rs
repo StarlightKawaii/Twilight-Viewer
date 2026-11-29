@@ -5,6 +5,7 @@ use super::*;
 use crate::imports::file_picker::{Cancellation, Kind as PickerKind};
 use crate::theme::Palette;
 use std::path::PathBuf;
+use uuid::Uuid;
 
 #[path = "script_files.rs"]
 mod files;

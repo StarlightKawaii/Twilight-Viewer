@@ -2,7 +2,7 @@
 
 pub(super) fn paint(ui: &egui::Ui) -> bool {
     let ctx = ui.ctx();
-    let key = egui::Id::new("twilight-login-artwork");
+    let key = egui::Id::unique("twilight-login-artwork");
     let cached = ctx.data(|data| data.get_temp::<Option<egui::TextureHandle>>(key));
     let texture = cached.unwrap_or_else(|| {
         let bytes = include_bytes!("../../../../../assets/branding/twilight-login.png");
