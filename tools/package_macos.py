@@ -112,14 +112,15 @@ def main() -> None:
     # Preserve the complete exact patched viewer source, notices, lock file
     # and Twilight build tooling. Dependency sources retain their own licenses.
     source_archive = ROOT / f"dist/Twilight-Viewer-{version}-source.tar.gz"
-    excluded = {".git", "target", ".tools", "dist", "__pycache__", "test-output"}
+    excluded = {".git", "target", ".tools", ".build", ".scratch", "dist", "__pycache__", "test-output"}
     def exclude(info: tarfile.TarInfo) -> tarfile.TarInfo | None:
         path = Path(info.name)
         creator_lut = "photo-luts" in path.parts and path.suffix == ".bin"
         return None if creator_lut or any(part in excluded for part in path.parts) else info
     with tarfile.open(source_archive, "w:gz") as archive:
+        source_entries = {"LICENSE", "README.md", "upstream.lock.json", ".gitmodules", ".gitignore", ".github", "assets", "docs", "overlay", "tests", "tools", "upstream"}
         for path in sorted(ROOT.iterdir()):
-            if path.name not in excluded:
+            if path.name in source_entries:
                 archive.add(path, arcname=f"Twilight-Viewer/{path.name}", filter=exclude)
     print(f"Packaged {app}")
 

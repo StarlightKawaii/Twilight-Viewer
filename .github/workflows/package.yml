@@ -39,6 +39,7 @@ jobs:
       - name: Package verified program with complete notices
         run: |
           python3 tools/package_macos.py --binary '.build/binary/Twilight Viewer.app/Contents/MacOS/twilight-viewer'
+          python3 -c 'import glob,tarfile; a=tarfile.open(glob.glob("dist/*-source.tar.gz")[0]); assert not any("/.build/" in n for n in a.getnames()), "Source archive includes temporary build files"'
           cp 'dist/Twilight Viewer.app/Contents/Resources/binary-provenance.json' dist/BINARY-PROVENANCE.json
           python3 -c 'from pathlib import Path; p=Path("dist/Twilight Viewer.app/Contents/Resources/upstream-notices"); assert list(p.rglob("LICENSE-Inter.txt")); assert list(p.rglob("LICENSE-TYCHO2.md")); print("Font, artwork and source notices are included")'
           cp .build/source-run.json dist/VERIFIED-BINARY.json
