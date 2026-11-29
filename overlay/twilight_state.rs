@@ -3,6 +3,10 @@
 #[derive(Default)]
 pub(crate) struct TwilightInput {
     arrived: bool,
+    pub(crate) chat_requested: bool,
+    pub(crate) pointer_menu: bool,
+    pub(crate) pointer_unlocked: bool,
+    pub(crate) layout_placed: bool,
     pub(crate) return_from_build: bool,
     pub(crate) demo_action_done: bool,
 }
@@ -39,7 +43,7 @@ mod tests {
 
     #[test]
     fn logout_clears_the_previous_sessions_pending_build_return() {
-        let mut input = TwilightInput { arrived: true, return_from_build: true, demo_action_done: true };
+        let mut input = TwilightInput { arrived: true, return_from_build: true, demo_action_done: true, ..Default::default() };
         assert!(!input.arrival(false, false));
         assert!(!input.return_from_build);
         assert!(!input.demo_action_done);

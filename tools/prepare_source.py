@@ -86,6 +86,10 @@ def prepare(source: Path, verify_git: bool = True) -> dict[str, str]:
     edit(login, "mod chrome;", "mod chrome;\nmod twilight_background;")
     edit(login, "pub fn draw_background(ui: &egui::Ui, p: &Palette) {", "pub fn draw_background(ui: &egui::Ui, p: &Palette) {\n    if twilight_background::paint(ui) {\n        return;\n    }")
     write("crates/aurora-viewer/src/ui/login/twilight_background.rs", (ROOT / "overlay/twilight_background.rs").read_text())
+    for lang in ("en", "fr"):
+        write(f"news/{lang}.md", (ROOT / f"overlay/news-{lang}.md").read_text())
+    edit(login, 'aurora_i18n::tr!("ui-login-second-life-client-rust-metal")', 'aurora_i18n::tr!("twilight-login-tagline")')
+    edit(login, 'aurora_i18n::tr!("ui-login-second-life-client-rust-vulkan")', 'aurora_i18n::tr!("twilight-login-tagline")')
 
     inventory_view = "crates/aurora-viewer/src/ui/inventory/view.rs"
     edit(inventory_view, "            separate_searches: false,", "            separate_searches: true,")
@@ -128,13 +132,127 @@ def prepare(source: Path, verify_git: bool = True) -> dict[str, str]:
     # There are two impl blocks; select the one containing the layout table.
     edit(keys, "impl KeyBindings {\n    /// The defaults for a keyboard layout.", insertion + "    /// The defaults for a keyboard layout.")
 
+    # MMO profile: preserve the existing SL message routing, permissions and
+    # eye-midpoint camera. Only the local shell and bindings change.
+    edit(settings, "    pub twilight_first_person: bool,", "    pub twilight_first_person: bool,\n    pub twilight_mmo_interface: bool,\n    pub twilight_profile_version: u32,")
+    edit(settings, "            twilight_first_person: true,", "            twilight_first_person: true,\n            twilight_mmo_interface: true,\n            twilight_profile_version: 0,")
+    edit(settings, "            chat_bar: ChatBar::Always,\n            former_autohide_chat_bar: None,", "            chat_bar: ChatBar::ConversationsOnly,\n            former_autohide_chat_bar: None,")
+    edit(settings, "            chat_bubbles: false,", "            chat_bubbles: true,")
+    edit(settings, "            chat_bubble_opacity: 0.5,", "            chat_bubble_opacity: 0.45,")
+    edit(app, "    fn chat_bubbles(&self) -> bool {", """    fn chat_bubbles(&self) -> bool {
+        // Nearby speech only; private IM/group sessions never enter BubbleChat.
+        if self.settings.twilight_mmo_interface && (self.panels.chat || self.twilight_input.chat_requested) { return false; }""")
+    bubbles = "crates/aurora-viewer/src/ui/chat_bubbles.rs"
+    edit(bubbles, "    let alpha = distance_alpha(distance);\n    if alpha <= 0.0 {", "    let mut alpha = distance_alpha(distance);\n    if alpha <= 0.0 {")
+    edit(bubbles, "    let lines: Vec<_> = frame.chat.lines(&id, frame.now).collect();", """    let lines: Vec<_> = frame.chat.lines(&id, frame.now).collect();
+    // Fade the final three seconds, preserving the normal lifetime and text.
+    if !typing && let Some((latest, _)) = lines.last() {
+        let remaining = crate::world::bubble_chat::LINE_SECONDS
+            - frame.now.saturating_duration_since(latest.said).as_secs_f32();
+        alpha *= (remaining / 3.0).clamp(0.0, 1.0);
+    }""")
+    edit(settings, "            conversations_opacity: 1.0,", "            conversations_opacity: 0.62,")
+    edit(settings, "        s.new_profile = new_profile;\n        s.finished(newer)", """        s.new_profile = new_profile;
+        let mut s = s.finished(newer);
+        if s.twilight_profile_version < 3 {
+            s.twilight_profile_version = 3;
+            s.chat_bubbles = true;
+            s.chat_bubble_opacity = 0.45;
+            s.camera.mouselook_follow_eyes = true;
+            s.camera.show_interface_in_mouselook = true;
+            s.show_minimap = true;
+            s.chat_bar = ChatBar::ConversationsOnly;
+            s.conversations_opacity = 0.62;
+            s.conversations_active_opacity_override = false;
+            s.conversations_own_windows = false;
+            use crate::keybinds::Action;
+            let defaults = crate::keybinds::KeyBindings::twilight();
+            for action in [Action::Mouselook, Action::WorldMap, Action::Inventory] {
+                for (slot, binding) in defaults.get(action).into_iter().enumerate() {
+                    s.keybinds.set(action, slot, binding);
+                }
+            }
+        }
+        s""")
+    # Also applies to a first-run/offline default, before loading any account.
+    edit("crates/aurora-viewer/src/camera/settings.rs", "            mouselook_follow_eyes: false,", "            mouselook_follow_eyes: true,")
+    edit("crates/aurora-viewer/src/camera/settings.rs", "            show_interface_in_mouselook: false,", "            show_interface_in_mouselook: true,")
+    edit(keys, "        keys.set(Action::PhotoWindow, 1, k(KeyCode::KeyP));", """        keys.set(Action::PhotoWindow, 1, k(KeyCode::KeyP));
+        keys.set(Action::Mouselook, 0, None);
+        keys.set(Action::WorldMap, 1, k(KeyCode::KeyM));
+        keys.set(Action::Inventory, 1, k(KeyCode::KeyI));""")
+    edit(app, "    fn start_chat(&mut self) {", "    fn start_chat(&mut self) {\n        if self.settings.twilight_mmo_interface { self.twilight_start_chat(); return; }")
+    edit(app, "    fn on_input(&mut self, input: Input, pressed: bool) {", """    fn on_input(&mut self, input: Input, pressed: bool) {
+        if pressed && input == Input::key(winit::keyboard::KeyCode::Escape)
+            && !egui::Popup::is_any_open(&self.egui_ctx) && (self.twilight_close_chat() || self.twilight_escape_pointer()) { return; }""")
+    for action, panel, identifier in [("Inventory", "inventory", "inventory"), ("WorldMap", "world_map", "worldmap")]:
+        edit(app, f'            Action::{action} => ui::widgets::toggle_floater(&self.egui_ctx, "{identifier}", &mut self.panels.{panel}),', f'            Action::{action} => {{ self.twilight_panel_pointer(); ui::widgets::toggle_floater(&self.egui_ctx, "{identifier}", &mut self.panels.{panel}); }},')
+    edit(app, "    fn camera_mouse_delta(&mut self, dx: f32, dy: f32) {", "    fn camera_mouse_delta(&mut self, dx: f32, dy: f32) {\n        if self.camera.mouselook() && self.twilight_pointer_free() { return; }")
+    edit("crates/aurora-viewer/src/app/cursor_hold.rs", "    pub(super) fn mouselook_capture_enabled(&self) -> bool {", "    pub(super) fn mouselook_capture_enabled(&self) -> bool {\n        if self.twilight_pointer_free() { return false; }")
+    edit(app, "    fn mouselook_right_button(&mut self, pressed: bool, over_ui: bool) -> bool {", """    fn mouselook_right_button(&mut self, pressed: bool, over_ui: bool) -> bool {
+        if self.settings.twilight_mmo_interface && self.camera.mouselook() && self.in_world() {
+            if pressed && !over_ui && self.context_menu.is_none() {
+                self.twilight_stop_held_movement();
+                if !self.twilight_pointer_free() && let Some(g) = &self.gfx {
+                    let size = g.window.inner_size();
+                    self.cursor_pos = (size.width as f32 / 2.0, size.height as f32 / 2.0);
+                }
+                self.twilight_input.pointer_menu = true;
+                self.set_mouselook_grab(false);
+                self.open_context_menu();
+                return true;
+            }
+            if !pressed && self.twilight_input.pointer_menu { self.right_drag = false; return true; }
+        }""")
+    edit(app, "                self.chat_ui.follow_bar_mode(&ctx, &mut self.panels.chat);", """                if self.settings.twilight_mmo_interface {
+                    self.chat_ui.bar_mode = crate::settings::ChatBar::ConversationsOnly;
+                    if !self.twilight_input.chat_requested { self.chat_ui.focus_request = false; }
+                }
+                self.chat_ui.follow_bar_mode(&ctx, &mut self.panels.chat);""")
+    edit(app, "                open_conversations_for_focus(&ctx, &self.world, &self.chat_ui, &mut self.panels.chat);", """                open_conversations_for_focus(&ctx, &self.world, &self.chat_ui, &mut self.panels.chat);
+                if self.settings.twilight_mmo_interface && !self.twilight_input.chat_requested { self.panels.chat = false; }
+                self.chat_ui.twilight_mmo = self.settings.twilight_mmo_interface;""")
+    edit(app, "                self.panels.chat = open;", """                self.panels.chat = open;
+                if !open && self.settings.twilight_mmo_interface { self.twilight_input.chat_requested = false; }""")
+    edit(app, "                if self.skin.layout.chat_toasts", "                if !self.settings.twilight_mmo_interface && self.skin.layout.chat_toasts")
+    chat = "crates/aurora-viewer/src/ui/chat.rs"
+    edit(chat, "mod action_marker;", "mod action_marker;\nmod twilight;")
+    edit(chat, "pub struct ChatUi {", "pub struct ChatUi {\n    pub twilight_mmo: bool,\n    twilight_mode: twilight::Mode,\n    twilight_last_selected: Option<uuid::Uuid>,")
+    edit(chat, "    popout::show(ctx, env, world, st, &mut actions, open);", "    if !st.twilight_mmo || *open { popout::show(ctx, env, world, st, &mut actions, open); }")
+    edit(chat, "    let enlarged = st.previews.enlarged();", """    if st.twilight_mmo && *open && !egui::Popup::is_any_open(ctx)
+        && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+        *open = false;
+        st.let_keyboard_go();
+    }
+    let enlarged = st.previews.enlarged();""")
+    edit(chat, "    if st.contacts {\n        // the tear-off button", "    if st.twilight_mmo {\n        // MMO conversations stay in this tabbed panel.\n    } else if st.contacts {\n        // the tear-off button")
+    edit(chat, "        if style.workspace() {\n            let env = workspace::Env {", """        if st.twilight_mmo {
+            twilight::show(ui, p, icons, emoji, pics, gestures, world, st, &mut actions, &own_name);
+            return bounds;
+        }
+        if style.workspace() {
+            let env = workspace::Env {""")
+    write("crates/aurora-viewer/src/ui/chat/twilight.rs", (ROOT / "overlay/twilight_chat.rs").read_text())
+    main = "crates/aurora-viewer/src/main.rs"
+    edit(main, "mod allocator;", "mod allocator;\nmod mac_resources;")
+    edit(main, "fn main() -> anyhow::Result<()> {", "fn main() -> anyhow::Result<()> {\n    mac_resources::prepare();")
+    edit("crates/aurora-viewer/src/ui/media_pack.rs", "pub fn card(ctx: &egui::Context, p: &Palette, icons: &Icons) -> Option<bool> {", """pub fn card(ctx: &egui::Context, p: &Palette, icons: &Icons) -> Option<bool> {
+        // Offline automation declines the optional download in its demo profile.
+        if std::env::var("AURORA_DEMO").as_deref() == Ok("1")
+            && std::env::var_os("TWILIGHT_OFFLINE_TEST").is_some() { return Some(false); }""")
+    write("crates/aurora-viewer/src/mac_resources.rs", (ROOT / "overlay/mac_resources.rs").read_text())
+
+    # Notification preferences must not make a hidden MMO panel appear.
+    edit(app, "                self.chat_ui.flash_unread = self.settings.flash_unread_conversations;", """                if self.settings.twilight_mmo_interface && !self.twilight_input.chat_requested { open = false; }
+                self.chat_ui.flash_unread = self.settings.flash_unread_conversations;""")
     camera = "crates/aurora-viewer/src/ui/options/pages/camera.rs"
     edit(camera, '            cx.group(tr!("common-viewpoint"), |cx| {', '''            cx.group(tr!("common-viewpoint"), |cx| {
                 cx.toggle(
                     tr!("twilight-first-person"),
                     tr!("twilight-first-person-help"),
                     &field!(twilight_first_person),
-                );''')
+                );
+                cx.toggle(tr!("twilight-mmo-interface"), tr!("twilight-mmo-interface-help"), &field!(twilight_mmo_interface));''')
     edit(camera, '            cx.group(tr!("common-camera-movement"), |cx| {', '''            cx.group(tr!("twilight-mist-title"), |cx| {
                 cx.toggle(tr!("twilight-mist-enabled"), tr!("twilight-mist-help"), &field!(twilight_fae_mist));
                 cx.slider(tr!("twilight-mist-strength"), tr!("twilight-mist-help"), &field!(twilight_mist_strength), 0.0..=1.0, "");
@@ -300,7 +418,7 @@ def prepare(source: Path, verify_git: bool = True) -> dict[str, str]:
 
 
 def patch_digest() -> str:
-    paths = [ROOT / "upstream.lock.json", *sorted((ROOT / "overlay").rglob("*")), *sorted((ROOT / "assets").rglob("*")), Path(__file__), ROOT / "tools/brand_icon.py"]
+    paths = [ROOT / "upstream.lock.json", *sorted((ROOT / "overlay").rglob("*")), *sorted((ROOT / "assets").rglob("*")), Path(__file__).resolve(), ROOT / "tools/brand_icon.py", ROOT / "tools/vendor_wgpu.py"]
     return digest(b"".join(p.relative_to(ROOT).as_posix().encode() + b"\0" + p.read_bytes() for p in paths if p.is_file()))
 
 

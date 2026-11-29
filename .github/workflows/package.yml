@@ -25,7 +25,7 @@ jobs:
       - name: Retrieve verified binary and exact upstream source
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_RUN: ${{ inputs.source_run || '46299180579' }}
+          SOURCE_RUN: ${{ inputs.source_run || '46311835626' }}
         run: |
           mkdir -p .build/incoming .build/source
           gh run view "$SOURCE_RUN" --json conclusion,headSha > .build/source-run.json

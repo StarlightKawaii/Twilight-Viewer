@@ -37,10 +37,15 @@ elif [[ ! -f upstream/.twilight-patched.json ]]; then
     echo 'Use a Git checkout with submodules, or the complete patched source archive.' >&2
     exit 1
 fi
+# Install from the pinned upstream toolchain before preparing dependency sources.
+(cd upstream && rustup toolchain install --profile minimal --no-self-update && rustup target add aarch64-apple-darwin)
+# Verify the untouched checkout before adding the exact vendored GPU source.
+if [[ ! -f upstream/.twilight-patched.json ]]; then
+    git -C upstream diff --exit-code --quiet
+fi
 python3 tools/prepare_source.py upstream
+(cd upstream && python3 ../tools/vendor_wgpu.py . "$CARGO_HOME")
 cd upstream
-rustup toolchain install --profile minimal --no-self-update
-rustup target add aarch64-apple-darwin
 rustc --test "$task_root/overlay/twilight_state.rs" -o "$task_root/test-output/twilight-state-tests"
 "$task_root/test-output/twilight-state-tests"
 rustc --test "$task_root/overlay/script_files.rs" -o "$task_root/test-output/twilight-script-file-tests"
