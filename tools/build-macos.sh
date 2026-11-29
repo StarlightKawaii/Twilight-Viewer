@@ -50,6 +50,9 @@ rustc --test "$task_root/overlay/twilight_state.rs" -o "$task_root/test-output/t
 "$task_root/test-output/twilight-state-tests"
 rustc --test "$task_root/overlay/script_files.rs" -o "$task_root/test-output/twilight-script-file-tests"
 "$task_root/test-output/twilight-script-file-tests"
+rustc --test "$task_root/overlay/acoustics.rs" -o "$task_root/test-output/twilight-acoustics-tests"
+"$task_root/test-output/twilight-acoustics-tests"
+cargo test --release --locked -p aurora-audio --lib
 cargo build --release --locked --target aarch64-apple-darwin -p aurora-viewer
 cd "$task_root"
 python3 tools/package_macos.py --binary target/aarch64-apple-darwin/release/aurora-viewer

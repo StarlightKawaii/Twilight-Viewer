@@ -36,6 +36,7 @@ jobs:
           key: twilight-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('upstream/Cargo.lock', 'upstream/rust-toolchain.toml') }}-${{ github.sha }}
           restore-keys: twilight-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('upstream/Cargo.lock', 'upstream/rust-toolchain.toml') }}-
       - name: Compile and package Apple Silicon viewer
+        id: compile
         run: bash tools/build-macos.sh
       - name: Offline controls, workspaces and mist smoke tests
         run: python3 tools/smoke_macos.py
@@ -48,6 +49,15 @@ jobs:
             dist/*.zip
             dist/*-source.tar.gz
           retention-days: 14
+      - name: Keep diagnostic binary if a later check fails
+        if: failure() && steps.compile.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Twilight-diagnostic-binary
+          path: |
+            dist/*.zip
+            dist/*-source.tar.gz
+          retention-days: 3
       - name: Keep offline test evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
