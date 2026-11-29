@@ -17,6 +17,9 @@ for mode in ["build", "photo"]:
     (out / f"twilight-{mode}.log").write_bytes(result.stdout)
     if result.returncode != 0 or not capture.exists():
         raise SystemExit(f"Offline {mode} smoke test failed; see its log")
+    expected = b"twilight-smoke build=true photo=false mouselook=false" if mode == "build" else b"twilight-smoke build=false photo=true mouselook=false"
+    if expected not in result.stdout:
+        raise SystemExit(f"Offline {mode} did not reach the requested control state")
     if capture.read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
         raise SystemExit(f"Invalid {mode} capture")
     print(f"Captured offline {mode} scene: {capture.name}")

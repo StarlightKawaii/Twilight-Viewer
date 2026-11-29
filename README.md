@@ -48,6 +48,11 @@ drive, clone this repository there with submodules, then run:
 ./tools/build-macos.sh
 ```
 
+Rust's build workspace needs a filesystem with Unix link support, such as
+APFS. An exFAT drive can hold the project files and finished app archives;
+use an APFS volume or APFS disk image on it for a local Rust build. Do not
+reformat a drive containing files. The GitHub Mac build avoids this limitation.
+
 The script works from the folder containing the repository, including paths
 with spaces. Its cache, toolchain and temporary directories are under .tools
 on the same drive. Leave at least 35 GiB free for a first build. It does not

@@ -41,6 +41,10 @@ impl App {
                 Ok("photo") => self.twilight_photo(),
                 _ => {}
             }
+            eprintln!(
+                "twilight-smoke build={} photo={} mouselook={}",
+                self.build.open, self.panels.snapshot, self.camera.mouselook()
+            );
         }
     }
 

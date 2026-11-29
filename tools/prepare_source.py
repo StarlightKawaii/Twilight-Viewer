@@ -160,7 +160,10 @@ def prepare(source: Path, verify_git: bool = True) -> dict[str, str]:
     locales = json.loads((ROOT / "overlay/locales.json").read_text())
     for path in sorted((source / "crates/aurora-i18n/locales").glob("*.ftl")):
         rel = path.relative_to(source).as_posix()
-        text = read(rel).replace("Aurora Viewer", "Twilight Viewer")
+        original = read(rel)
+        # The upstream team badge is attribution, not this fork's identity.
+        text = "".join(line if line.startswith("nameplate-aurora-staff-tooltip =") else line.replace("Aurora Viewer", "Twilight Viewer") for line in original.splitlines(keepends=True))
+        text = text.replace("aurora-viewer.org", "github.com/annawolf8a/Twilight-Viewer")
         additions = locales.get(path.stem, {})
         if additions:
             text += "\n# Twilight additions\n" + "\n".join(f"{key} = {value}" for key, value in additions.items()) + "\n"
