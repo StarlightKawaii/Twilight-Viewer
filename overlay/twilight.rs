@@ -317,6 +317,7 @@ impl App {
         }
         self.twilight_stop_held_movement();
         self.set_mouselook_grab(false);
+        self.twilight_input.acoustic_closed = false;
         self.build.open_build(crate::build::Tool::Edit);
         self.flush_build();
         self.twilight_input.return_from_build = resume;
@@ -344,6 +345,7 @@ impl App {
 impl App {
     pub(super) fn show_twilight_pace(&mut self, ctx: &egui::Context, p: &crate::theme::Palette) {
         if !self.in_world() || !self.settings.twilight_mmo_interface { return; }
+        self.show_twilight_acoustics(ctx, p);
         let work = ui::layout::work_area(ctx);
         let mut changed = false;
         egui::Area::new(egui::Id::unique("twilight-pace"))
@@ -366,5 +368,41 @@ impl App {
         if self.demo && self.frame_count == 750 {
             eprintln!("twilight-skin name={} bars={} inventory={}", self.skin.name, self.settings.classic_bars, self.settings.classic_inventory);
         }
+    }
+}
+
+impl App {
+    fn show_twilight_acoustics(&mut self, ctx: &egui::Context, p: &crate::theme::Palette) {
+        if !self.build.open || self.twilight_input.acoustic_closed { return; }
+        let selected: Vec<_> = self.build.selection.iter()
+            .filter_map(|key| self.world.objects.index_of(key))
+            .filter_map(|i| self.world.objects.get(i))
+            .map(|o| o.full_id).collect();
+        let mut changed = false;
+        let mut open = true;
+        ui::widgets::Floater::new("twilight-acoustics", aurora_i18n::tr!("twilight-acoustic-title"),
+            egui::pos2(350.0, 100.0), egui::vec2(290.0, 145.0)).show(ctx, p, &mut open, |ui| {
+                ui.small(aurora_i18n::tr!("twilight-acoustic-help"));
+                if selected.is_empty() { ui.label(aurora_i18n::tr!("twilight-acoustic-select")); return; }
+                let mut material = selected.first().and_then(|id| self.settings.twilight_acoustic_materials.get(id)).copied().unwrap_or(0);
+                let labels = [aurora_i18n::tr!("twilight-acoustic-off"), "Glass", "Stone", "Metal", "Wood"];
+                egui::ComboBox::from_id_salt("twilight-acoustic-material")
+                    .selected_text(labels[usize::from(material).min(4)])
+                    .show_ui(ui, |ui| {
+                        for (value, label) in labels.iter().enumerate() {
+                            changed |= ui.selectable_value(&mut material, value as u8, *label).changed();
+                        }
+                    });
+                if changed {
+                    for id in &selected {
+                        if material == 0 { self.settings.twilight_acoustic_materials.remove(id); }
+                        else { self.settings.twilight_acoustic_materials.insert(*id, material); }
+                    }
+                    if material != 0 { self.settings.audio.sound_reverb = true; }
+                }
+                ui.small(format!("{} selected", selected.len()));
+            });
+        if !open { self.twilight_input.acoustic_closed = true; }
+        if changed && !self.demo { self.settings.save(); }
     }
 }

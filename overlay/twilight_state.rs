@@ -4,6 +4,7 @@
 pub(crate) struct TwilightInput {
     arrived: bool,
     pub(crate) shift_run: bool,
+    pub(crate) acoustic_closed: bool,
     motion_skip: u8,
     pub(crate) demo_expected_view: Option<(f32, f32)>,
     pub(crate) chat_requested: bool,

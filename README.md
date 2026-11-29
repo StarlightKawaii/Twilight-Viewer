@@ -60,7 +60,13 @@ checks apply. The alternative map layout also has a Favorites tab.
 
 Looping world ambience fades in and out gently, with distance changes smoothed
 in audio time. Existing sound rays soften sounds blocked by walls, without adding an echo.
-Room reverb stays off by default; it remains optional in Sound preferences. Headphone 3D audio remains available in Sound preferences. Voice,
+Normal prims, terrain and water add no reverb. In Build mode, Local sound surfaces
+lets you mark selected prims as Glass, Stone, Metal or Wood, or turn them Off.
+These hints stay in your local viewer settings; no object data is changed or sent
+to other users. Only marked surfaces contribute reflections. Unmarked walls
+still block sound rays, and cannot expose a reflector behind them. Reflections
+use a quiet level and a decay capped at 0.8 seconds. The global Sound switch
+can disable them. Visual gloss or PBR metalness does not turn them on. Headphone 3D audio remains available in Sound preferences. Voice,
 parcel music controls, mute rules and source permissions keep their normal routing.
 
 ## Photography

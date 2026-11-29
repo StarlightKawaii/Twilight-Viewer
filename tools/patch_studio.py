@@ -110,8 +110,27 @@ def apply(root, read, write, edit):
         let target = (
             twilight_fades::target(self.gain.0, wanted.0, frames, self.ambient_fades(), self.stopping),
             twilight_fades::target(self.gain.1, wanted.1, frames, self.ambient_fades(), self.stopping));""")
-    edit(audio, "        !self.stopping && (self.looped || self.pos + 1 < len)", """        let tail = self.ambient_fades() && self.gain.0.max(self.gain.1).max(self.binaural_gain) > 0.0001;
+    edit(audio, "        !self.stopping && (self.looped || self.pos + 1 < len)", """        let tail = self.ambient_fades() && (self.gain.0.max(self.gain.1) > 0.0001 || (self.blend > 0.0 && self.binaural_gain > 0.0001));
         (!self.stopping || tail) && (self.looped || self.pos + 1 < len)""")
     edit(audio, "        let target = if self.stopping { 0.0 } else { self.binaural_target };", """        let wanted = if self.stopping { 0.0 } else { self.binaural_target };
         let target = twilight_fades::target(self.binaural_gain, wanted, frames, self.ambient_fades(), self.stopping);""")
     edit(settings, "            s.twilight_profile_version = 5;", "            s.twilight_profile_version = 5;\n            s.audio.sound_reverb = false;")
+
+    edit(settings, "    pub twilight_small_steps: bool,", "    pub twilight_small_steps: bool,\n    /// Viewer-local acoustic hints only, keyed by the exact prim UUID.\n    pub twilight_acoustic_materials: std::collections::HashMap<uuid::Uuid, u8>,")
+    edit(settings, "            twilight_small_steps: true,", "            twilight_small_steps: true,\n            twilight_acoustic_materials: Default::default(),")
+    main = base + "main.rs"
+    edit(main, "mod mac_resources;", "mod mac_resources;\nmod twilight_acoustics;")
+    write(base + "twilight_acoustics.rs", (root / "overlay/acoustics.rs").read_text())
+    scene = base + "scene/mod.rs"
+    edit(scene, "    twilight_mist_enabled: bool,", "    twilight_mist_enabled: bool,\n    twilight_acoustic_materials: std::collections::HashMap<Uuid, u8>,")
+    edit(scene, "            twilight_mist_enabled: false,", "            twilight_mist_enabled: false,\n            twilight_acoustic_materials: Default::default(),")
+    edit(app, "        self.scene\n            .update_sound_reverb", "        self.scene.set_twilight_acoustics(&self.settings.twilight_acoustic_materials);\n        self.scene\n            .update_sound_reverb")
+    rev = base + "scene/sound_reverb.rs"
+    edit(rev, "struct Reflector {", "struct Reflector {\n    reflectivity: f32,")
+    edit(rev, "                Some(Reflector {\n                    surface:", "                Some(Reflector {\n                    reflectivity: crate::twilight_acoustics::reflectivity(*self.twilight_acoustic_materials.get(&world.objects.get(idx)?.full_id).unwrap_or(&0)),\n                    surface:")
+    # Existing geometry fixtures explicitly opt into reflection.
+    edit(rev, "        Reflector {\n            surface:", "        Reflector {\n            reflectivity: 1.0,\n            surface:")
+    edit(rev, "let _ = tx.send((Estimate::of(&hits), sky, started.elapsed()));", "let _ = tx.send((twilight_reflection_estimate(&request), sky, started.elapsed()));")
+    edit(rev, "level: t * t * (3.0 - 2.0 * t),", "level: 0.18 * t * t * (3.0 - 2.0 * t),")
+    edit(rev, "decay: (SABINE * path / absorption).clamp(ReverbParams::MIN_DECAY, ReverbParams::MAX_DECAY),", "decay: (SABINE * path / absorption).clamp(ReverbParams::MIN_DECAY, 0.8),")
+    write(rev, read(rev) + "\n" + (root / "overlay/reflection_estimate.rs").read_text())
