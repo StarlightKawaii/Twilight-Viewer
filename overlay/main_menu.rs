@@ -45,6 +45,7 @@ impl App {
         self.panels.world_map=tab==Some(1);
         self.panels.people=matches!(tab,Some(2|3));
         self.panels.places=tab==Some(4);
+        self.panels.appearance=tab==Some(5);
         if tab==Some(2) {self.panels.people_tab=ui::people::TAB_FRIENDS;}
         if tab==Some(3) {self.panels.people_tab=ui::people::TAB_GROUPS;}
     }
@@ -53,12 +54,12 @@ impl App {
         if !enabled {ui::twilight_screen::publish(&self.egui_ctx,false,None);return;}
         if let Some(request)=ui::twilight_screen::take_request(&self.egui_ctx) {
             if request==255 {self.twilight_select_screen(None);}
-            else if request<=4 {
+            else if request<=5 {
                 let permitted=match request {0=>!self.rlva_refuses_shortcut(Action::Inventory),1=>!self.rlva_refuses_shortcut(Action::WorldMap),_=>true};
                 if permitted {self.twilight_select_screen(Some(request));}
             }
         }
-        let panels=[self.panels.inventory,self.panels.world_map,self.panels.people && self.panels.people_tab!=ui::people::TAB_GROUPS,self.panels.people && self.panels.people_tab==ui::people::TAB_GROUPS,self.panels.places];
+        let panels=[self.panels.inventory,self.panels.world_map,self.panels.people && self.panels.people_tab!=ui::people::TAB_GROUPS,self.panels.people && self.panels.people_tab==ui::people::TAB_GROUPS,self.panels.places,self.panels.appearance];
         let current=self.twilight_input.workspace;
         let newly_open=panels.iter().enumerate().find(|(i,on)|**on && Some(*i as u8)!=current).map(|(i,_)|i as u8);
         if let Some(tab)=newly_open {self.twilight_select_screen(Some(tab));}

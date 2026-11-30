@@ -97,10 +97,11 @@ impl App {
         }
         if self.demo && world && std::env::var_os("TWILIGHT_OFFLINE_TEST").is_some() {
             if std::env::var("TWILIGHT_DEMO_CONTROLS").as_deref()==Ok("workspace") {
-                let tab=match self.frame_count {730=>Some(1),740=>Some(2),750=>Some(3),760=>Some(4),_=>None};
+                let tab=match self.frame_count {730=>Some(1),740=>Some(2),750=>Some(3),760=>Some(4),770=>Some(5),_=>None};
                 if let Some(tab)=tab {self.twilight_select_screen(Some(tab));}
-                if [725,735,745,755,765].contains(&self.frame_count) {
+                if [725,735,745,755,765,810].contains(&self.frame_count) {
                     eprintln!("twilight-workspace tab={:?} inventory={} map={} people={} groups={} places={}",self.twilight_input.workspace,self.panels.inventory,self.panels.world_map,self.panels.people,self.panels.people_tab==ui::people::TAB_GROUPS,self.panels.places);
+                    if self.twilight_input.workspace==Some(5) {eprintln!("twilight-appearance preview={} slots={}",crate::twilight_dressing::model(&self.egui_ctx).is_some(),self.world.avatar_lib.attach_points.len());}
                 }
             }
             if self.frame_count==750 && std::env::var("TWILIGHT_DEMO_CONTROLS").as_deref()==Ok("main-menu") {

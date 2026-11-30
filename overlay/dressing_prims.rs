@@ -1,0 +1,68 @@
+
+// Ordinary prim and sculpt attachments join the mesh/body preview. These
+// are local render copies of already supplied objects; no export or writes.
+struct TwilightPrim {
+    volume:aurora_prim::VolumeParams,
+    rigid:Rigid,
+    appearance:Vec<Face>,
+    sculpt:Option<crate::scene::textures::PreviewSource>,
+}
+pub(crate) struct TwilightPrims {
+    prims:Vec<TwilightPrim>,
+    textures:HashMap<Uuid,crate::scene::textures::PreviewSource>,
+    pose:(Vec<Quat>,Vec<Vec3>),
+    pub(crate) key:u64,
+}
+impl TwilightPrims {
+    pub(crate) fn capture(world:&World,scene:&Scene)->Self {
+        let mut out=Self{prims:Vec::new(),textures:HashMap::new(),pose:facing_front(scene.preview_pose(&world.agent_id),world.avatar_lib.rig.names.get("mPelvis").copied()),key:0};
+        let Some(root)=world.objects.index_of_uuid(&world.agent_id) else {return out;};
+        let mut stack=vec![(root,0)];let mut seen=HashSet::new();let mut hash=std::collections::hash_map::DefaultHasher::new();
+        while let Some((index,depth))=stack.pop() {
+            if depth>16 || seen.len()>20_000 || !seen.insert(index) {continue;}
+            let Some(object)=world.objects.get(index) else {continue;};
+            if object.is_avatar() {
+                if index==root {stack.extend(world.objects.children_of(&object.key).iter().map(|i|(*i,depth+1)));}
+                continue;
+            }
+            let Some(rigid)=Rigid::capture(world,index) else {continue;};
+            stack.extend(world.objects.children_of(&object.key).iter().map(|i|(*i,depth+1)));
+            if object.visual_volume().is_mesh() {continue;}
+            let volume=object.visual_volume().clone();
+            format!("{volume:?}").hash(&mut hash);object.full_id.hash(&mut hash);
+            for v in rigid.local.to_cols_array().into_iter().chain(rigid.point.to_array()).chain(rigid.rotation.to_array()) {v.to_bits().hash(&mut hash);}
+            let appearance:Vec<_>=(0..8).map(|face|Face::capture(world,scene,object,face,root)).collect();
+            for face in &appearance {
+                face.hash(&mut hash);face.hash_look(&mut hash);
+                for id in face.textures {if !id.is_nil() {let source=scene.textures.preview_source(&id);source.image_revision().hash(&mut hash);out.textures.insert(id,source);}}
+            }
+            let sculpt=volume.sculpt.map(|s|{let source=scene.textures.preview_source(&s.texture);source.image_revision().hash(&mut hash);source});
+            out.prims.push(TwilightPrim{volume,rigid,appearance,sculpt});
+        }
+        out.key=hash.finish();out
+    }
+    pub(crate) fn prepare(self,lib:&AvatarLibrary,values:&[u8])->Vec<Part> {
+        let weights=lib.shape_params.weights_with(values,&BTreeMap::new());
+        let mut shape=lib.shape_params.shape_weights(weights,&lib.rig);
+        for (pos,delta) in shape.local_pos.iter_mut().zip(&self.pose.1) {*pos+=*delta;}
+        let rotation=if self.pose.0.len()==lib.rig.len() {&self.pose.0} else {&lib.rig.local_rot};
+        let joints=lib.rig.world_with(rotation,Vec3::ZERO,&shape.local_pos,&shape.scale);
+        let textures:HashMap<_,_>=self.textures.into_iter().filter_map(|(id,source)|source.image(id).map(|image|(id,image))).collect();
+        let mut parts=Vec::new();
+        for prim in self.prims {
+            let mesh=if let Some(sculpt)=prim.volume.sculpt {
+                let Some(image)=prim.sculpt.and_then(|source|source.image(sculpt.texture)) else {continue;};
+                aurora_prim::sculpt::generate_sculpt(&prim.volume,3.0,image.size[0],image.size[1],4,&image.rgba)
+            } else {aurora_prim::generate_volume(&prim.volume,3.0)};
+            let transform=prim.rigid.transform(&joints,lib.pelvis);
+            let normal=glam::Mat3::from_mat4(transform).inverse().transpose();
+            for (i,face) in mesh.faces.iter().enumerate() {
+                let Some(look)=prim.appearance.get(i).or_else(||prim.appearance.first()) else {continue;};
+                if look.textures[0]==IMG_INVISIBLE || look.material.color[3]<0.004 {continue;}
+                let vertices=face.positions.iter().enumerate().map(|(i,pos)|Vertex::new(transform.transform_point3(Vec3::from_array(*pos)).to_array(),(normal*Vec3::from_array(face.normals[i])).normalize_or(Vec3::Z).to_array(),[face.uvs[i][0],1.0-face.uvs[i][1]])).collect::<Vec<_>>().into();
+                parts.push(Part{diagnostic:false,vertices,indices:face.indices.iter().map(|i|u32::from(*i)).collect::<Vec<_>>().into(),textures:look.textures.map(|id|textures.get(&id).cloned()),material:look.material,skin:None});
+            }
+        }
+        parts
+    }
+}

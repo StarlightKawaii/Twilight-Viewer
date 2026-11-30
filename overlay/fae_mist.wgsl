@@ -6,7 +6,8 @@ fn twilight_mist(p: vec3<f32>, t: f32) -> vec2<f32> {
     let q = p * 2.2 + vec3<f32>(sin(t * 0.62) * 0.5, cos(t * 0.47) * 0.4, -t * 0.65);
     let curl = sin(q.x * 1.4 + sin(q.z * 1.7 - t * 0.8))
              + cos(q.y * 1.8 + sin(q.x + t * 0.55));
-    let ribbon = exp(-pow(sin(q.z * 2.4 + curl * 1.7 + t * 0.85) * 2.8, 2.0));
+    let wave = sin(q.z * 2.4 + curl * 1.7 + t * 0.85) * 2.8;
+    let ribbon = exp(-wave * wave);
     let veil = 0.5 + 0.5 * sin(q.x + q.y * 0.8 + curl + t * 0.4);
     let fog = clamp(ribbon * 0.72 + veil * 0.28, 0.0, 1.0);
     // A soft pointed oval, drifting upward and sideways like a tiny leaf.

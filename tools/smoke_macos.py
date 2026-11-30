@@ -14,7 +14,7 @@ binary = root / "dist/Twilight Viewer.app/Contents/MacOS/twilight-viewer"
 out = root / "test-output"
 out.mkdir(exist_ok=True)
 scenarios = [
-    ("workspace", {"TWILIGHT_DEMO_CONTROLS":"workspace"}, "725,735,745,755,765", b"twilight-workspace tab=Some(4)"),
+    ("workspace", {"TWILIGHT_DEMO_CONTROLS":"workspace"}, "725,735,745,755,765,820", b"twilight-workspace tab=Some(5)"),
     ("main-menu", {"TWILIGHT_DEMO_CONTROLS":"main-menu"},760,b"twilight-main-menu open=true pointer_free=true"),
     ("settings", {"TWILIGHT_DEMO_CONTROLS":"settings"},760,b"twilight-settings page=maps open=true"),
     ("favorites", {"TWILIGHT_DEMO_CONTROLS": "map", "AURORA_DEMO_MAP": "1,legacy", "TWILIGHT_FAVORITES_CHECK": "1"}, 760, b"twilight-favorites pins="),
@@ -86,8 +86,9 @@ for mode, extra, frames, expected in scenarios:
     stats = (check_scene(capture, region=(0.71, 0.34, 0.94, 0.60), require_colour=False)
              if mode == "asset" else check_scene(capture))
     if mode=="workspace":
-        for tab in range(5):
+        for tab in range(6):
             if f"twilight-workspace tab=Some({tab})".encode() not in result.stdout: raise SystemExit(f"Workspace tab {tab} did not open")
+        if b"twilight-appearance preview=true" not in result.stdout: raise SystemExit("Appearance did not produce a real 3D avatar model")
         for path in captures: check_scene(path)
     if mode=="mist":
         for path in captures: check_scene(path)
