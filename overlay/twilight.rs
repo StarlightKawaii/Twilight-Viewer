@@ -10,6 +10,7 @@ pub(super) use state::TwilightInput;
 impl App {
     /// Runs after the current session's events, before pointer capture.
     pub(super) fn twilight_frame(&mut self) {
+        self.twilight_workspace_frame();
         if self.settings.twilight_mmo_interface {
             self.chat_ui.twilight_mmo = true;
             if !self.twilight_input.layout_placed && self.in_world() {
@@ -26,6 +27,15 @@ impl App {
             }
             if self.context_menu.is_none() && !self.clicks.waiting() {
                 self.twilight_input.pointer_menu = false;
+            }
+            // Closing with a window's X follows the same path as Escape.
+            if !self.panels.chat && self.twilight_input.chat_requested {
+                self.twilight_input.chat_requested = false;
+                self.chat_ui.let_keyboard_go();
+            }
+            let ui_active = self.twilight_ui_active();
+            if self.twilight_input.follow_ui(ui_active) && ui_active {
+                self.twilight_stop_held_movement();
             }
         } else {
             self.chat_ui.twilight_mmo = false;
@@ -85,6 +95,21 @@ impl App {
                 message: "Nearby chat stays here while the input is closed.".into(),
             }));
         }
+        if self.demo && world && std::env::var_os("TWILIGHT_OFFLINE_TEST").is_some() {
+            if std::env::var("TWILIGHT_DEMO_CONTROLS").as_deref()==Ok("workspace") {
+                let tab=match self.frame_count {730=>Some(1),740=>Some(2),750=>Some(3),760=>Some(4),_=>None};
+                if let Some(tab)=tab {self.twilight_select_screen(Some(tab));}
+                if [725,735,745,755,765].contains(&self.frame_count) {
+                    eprintln!("twilight-workspace tab={:?} inventory={} map={} people={} groups={} places={}",self.twilight_input.workspace,self.panels.inventory,self.panels.world_map,self.panels.people,self.panels.people_tab==ui::people::TAB_GROUPS,self.panels.places);
+                }
+            }
+            if self.frame_count==750 && std::env::var("TWILIGHT_DEMO_CONTROLS").as_deref()==Ok("main-menu") {
+                eprintln!("twilight-main-menu open={} pointer_free={}",self.twilight_input.main_menu,self.twilight_pointer_free());
+            }
+            if self.frame_count==750 && std::env::var("TWILIGHT_DEMO_CONTROLS").as_deref()==Ok("settings") {
+                eprintln!("twilight-settings page=maps open={}",self.panels.settings);
+            }
+        }
         // Deliberate offline actions for the Mac smoke captures. Never run
         // on a grid and never read or change the human's saved preferences.
         if self.demo && world && self.frame_count >= 720 && !self.twilight_input.demo_action_done {
@@ -95,7 +120,13 @@ impl App {
                 Ok("chat") => self.start_chat(),
                 Ok("chat-hidden") => {},
                 Ok("build") => self.twilight_toggle_build(),
-                Ok("photo") => self.twilight_photo(),
+                Ok("photo") => {
+                    let key=Input::key(winit::keyboard::KeyCode::KeyP);
+                    self.on_input(key.clone(),true); self.on_input(key,false);
+                },
+                Ok("main-menu") => { self.twilight_escape_pointer(); },
+                Ok("settings") => { self.panels.settings=true; self.options_ui.open(ui::options::Page::Maps,0); },
+                Ok("workspace") => { self.twilight_select_screen(Some(0)); },
                 Ok("bulk") => {
                     if self.camera.mouselook() { self.toggle_mouselook(); }
                     self.twilight_scripts_demo();
@@ -239,21 +270,36 @@ impl App {
     }
 
     pub(super) fn twilight_pointer_free(&self) -> bool {
-        self.settings.twilight_mmo_interface && (
-            self.twilight_input.pointer_unlocked || self.build.open || self.panels.chat || self.panels.inventory || self.panels.world_map || self.panels.settings || self.panels.snapshot
+        self.settings.twilight_mmo_interface
+            && (self.twilight_input.pointer_unlocked || self.twilight_ui_active())
+    }
+
+    fn twilight_ui_active(&self) -> bool {
+            self.twilight_input.main_menu || self.build.open || self.panels.chat || self.panels.inventory || self.panels.world_map || self.panels.settings || self.panels.snapshot
+            || self.panels.people || self.panels.places || self.panels.search || self.panels.appearance
+            || self.panels.gestures || self.panels.texture_library || self.panels.voice_controls
+            || self.panels.about || self.panels.grid_status
+            || self.imports.open || self.twilight_scripts_demo_open()
+            || self.exit_prompt.open || self.avatar_studio.active || self.studio_transition.busy()
+            || self.media.focus.is_some() || self.web_has_focus()
             || egui::Popup::is_any_open(&self.egui_ctx)
-            || self.twilight_input.pointer_menu || self.context_menu.is_some())
+            || self.twilight_input.pointer_menu || self.context_menu.is_some()
     }
 
     pub(super) fn twilight_escape_pointer(&mut self) -> bool {
-        if !self.settings.twilight_mmo_interface || !self.in_world() || !self.camera.mouselook()
+        if !self.settings.twilight_mmo_interface || !self.in_world() 
             || self.context_menu.is_some() || self.build.open
             || egui::Popup::is_any_open(&self.egui_ctx) { return false; }
-        if self.panels.world_map { self.panels.world_map = false; return true; }
-        if self.panels.inventory { self.panels.inventory = false; return true; }
-        self.twilight_input.pointer_unlocked = !self.twilight_input.pointer_unlocked;
+        if self.panels.settings { self.panels.settings=false; return true; }
+        if self.twilight_input.workspace.is_some() { self.twilight_select_screen(None); return true; }
+        if self.twilight_input.main_menu {
+            self.twilight_input.main_menu = false;
+        } else {
+            self.twilight_input.main_menu = true;
+        }
+        self.twilight_input.pointer_unlocked = false;
         self.twilight_stop_held_movement();
-        self.set_mouselook_grab(!self.twilight_input.pointer_unlocked);
+        self.set_mouselook_grab(false);
         true
     }
 
@@ -345,6 +391,7 @@ impl App {
 impl App {
     pub(super) fn show_twilight_pace(&mut self, ctx: &egui::Context, p: &crate::theme::Palette) {
         if !self.in_world() || !self.settings.twilight_mmo_interface { return; }
+        self.show_twilight_main_menu(ctx, p);
         self.show_twilight_acoustics(ctx, p);
         let work = ui::layout::work_area(ctx);
         let mut changed = false;

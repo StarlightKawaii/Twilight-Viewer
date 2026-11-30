@@ -466,6 +466,13 @@ def prepare(source: Path, verify_git: bool = True) -> dict[str, str]:
     from patch_studio import apply as apply_studio
     apply_studio(ROOT, read, write, edit)
 
+    from patch_twilight14 import apply as apply_twilight14, brand_locale
+    overrides=apply_twilight14(ROOT,read,write,edit)
+    for path in sorted((source / "crates/aurora-i18n/locales").glob("*.ftl")):
+        rel=path.relative_to(source).as_posix()
+        write(rel,brand_locale(read(rel),overrides,path.stem=="en"))
+    changes["assets/branding/twilight-moon-trim.png"]=(ROOT/"assets/twilight-moon-trim.png").read_bytes()
+
     # Preserve original attributions and explicitly identify the modifications.
     notice = "NOTICE.md"
     write(notice, read(notice) + "\n\n## Twilight Viewer modifications — 2026-11-29\n\n"
@@ -492,7 +499,7 @@ def prepare(source: Path, verify_git: bool = True) -> dict[str, str]:
 
 
 def patch_digest() -> str:
-    paths = [ROOT / "upstream.lock.json", *sorted((ROOT / "overlay").rglob("*")), *sorted((ROOT / "assets").rglob("*")), Path(__file__).resolve(), ROOT / "tools/brand_icon.py", ROOT / "tools/vendor_wgpu.py", ROOT / "tools/patch_studio.py"]
+    paths = [ROOT / "upstream.lock.json", *sorted((ROOT / "overlay").rglob("*")), *sorted((ROOT / "assets").rglob("*")), Path(__file__).resolve(), ROOT / "tools/brand_icon.py", ROOT / "tools/vendor_wgpu.py", ROOT / "tools/patch_studio.py", ROOT / "tools/patch_twilight14.py"]
     return digest(b"".join(p.relative_to(ROOT).as_posix().encode() + b"\0" + p.read_bytes() for p in paths if p.is_file()))
 
 
