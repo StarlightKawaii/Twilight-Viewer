@@ -17,7 +17,7 @@ impl Group {
     }
 }
 pub(crate) fn group_for(page: &str) -> Group {
-    GROUPS.into_iter().find(|g| g.pages().contains(&page)).unwrap_or(Group::Twilight)
+    GROUPS.iter().copied().find(|g| g.pages().contains(&page)).unwrap_or(Group::Twilight)
 }
 #[cfg(test)] mod tests {
     use super::*;
