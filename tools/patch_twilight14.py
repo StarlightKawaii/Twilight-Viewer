@@ -9,7 +9,7 @@ def apply(root, read, write, edit):
     modules={
         'main_menu.rs':'app/twilight_menu.rs',
         'dressing_state.rs':'twilight_dressing.rs',
-        'dressing_ui.rs':'ui/appearance/twilight.rs',
+        'dressing_ui.rs':'ui/twilight_equipment.rs',
         'navigation_model.rs':'twilight_navigation.rs',
         'menu_twilight.rs':'ui/bars/twilight.rs',
         'settings_navigation.rs':'ui/options/twilight_navigation.rs',
@@ -20,21 +20,49 @@ def apply(root, read, write, edit):
     for src,dst in modules.items(): write(b+dst,(root/'overlay'/src).read_text())
     edit(b+'main.rs','mod twilight_acoustics;','mod twilight_acoustics;\nmod twilight_navigation;\nmod twilight_dressing;')
     edit(app,'mod twilight;','mod twilight;\nmod twilight_menu;')
-    edit(b+'ui/mod.rs','pub mod bars;','pub mod bars;\npub(crate) mod twilight_art;\npub(crate) mod twilight_screen;')
+    edit(b+'ui/mod.rs','pub mod bars;','pub mod bars;\npub(crate) mod twilight_art;\npub(crate) mod twilight_screen;\npub(crate) mod twilight_equipment;')
     edit(app,'    twilight_input: twilight::TwilightInput,','    twilight_input: twilight::TwilightInput,\n    twilight_dressing: crate::twilight_dressing::Dressing,')
     edit(app,'            twilight_input: Default::default(),','            twilight_input: Default::default(),\n            twilight_dressing: Default::default(),')
-    edit(app,'        self.twilight_scripts_frame();','        self.twilight_scripts_frame();\n        let dressing_open=self.panels.appearance && self.in_world();\n        self.twilight_dressing.update(&self.world,&mut self.scene,&self.egui_ctx,dressing_open);')
+    edit(app,'        self.twilight_scripts_frame();','        self.twilight_scripts_frame();\n        let dressing_open=(self.panels.inventory || self.panels.appearance) && self.in_world();\n        self.twilight_dressing.update(&self.world,&mut self.scene,&self.egui_ctx,dressing_open);\n        if dressing_open {ui::twilight_equipment::publish(&self.egui_ctx,&self.world);}')
     edit(b+'shape_editor/mod.rs','mod preview;','pub(crate) mod preview;')
     write(b+'shape_editor/preview.rs',read(b+'shape_editor/preview.rs')+'\n'+(root/'overlay/dressing_prims.rs').read_text())
     appearance=b+'ui/appearance.rs'
-    edit(appearance,'mod showcase;','mod showcase;\nmod twilight;')
-    edit(appearance,'pub struct AppearanceUi {','pub struct AppearanceUi {\n    twilight_list_mode: bool,\n    twilight_view: aurora_render::preview::View,')
+    edit(appearance,'pub struct AppearanceUi {','pub struct AppearanceUi {\n    twilight_list_mode: bool,\n')
     edit(appearance,'    floater.show(ctx, p, open, |ui| {','''    floater.show(ctx, p, open, |ui| {
         if !st.twilight_list_mode {
-            twilight::draw(ui,p,world,st);
+            if crate::ui::twilight_equipment::draw(ui,p) {st.twilight_list_mode=true;}
             return;
         }
         if ui.button("Back to avatar preview").clicked() {st.twilight_list_mode=false;}''')
+    write(appearance,read(appearance)+'\nimpl AppearanceUi {pub(crate) fn twilight_open_outfits(&mut self) {self.twilight_list_mode=true;}}\n')
+    inventory=b+'ui/inventory.rs'
+    text=read(inventory)
+    start=text.index('    floater.show(ctx, p, open, |ui| {\n        ui.horizontal_wrapped')
+    end=text.index('    });\n    if widen {',start)
+    native=text[start+len('    floater.show(ctx, p, open, |ui| {\n'):end]
+    wrapper='''    floater.show(ctx,p,open,|ui| {
+        let detached=crate::ui::twilight_screen::detached(ctx);
+        if ui.button(if detached {"Combine with Appearance"} else {"Separate Inventory"}).clicked() {
+            crate::ui::twilight_screen::set_detached(ctx,!detached);
+        }
+        let split=!detached && crate::ui::twilight_screen::handles(ctx,"inventory");
+        let available=ui.available_size();
+        ui.horizontal_top(|ui| {
+            let left=if split {(available.x*0.36).max(290.0)} else {available.x};
+            ui.allocate_ui_with_layout(Vec2::new(left,available.y),egui::Layout::top_down(egui::Align::Min),|ui| {
+'''+native+'''
+            });
+            if split {
+                ui.separator();
+                ui.allocate_ui_with_layout(Vec2::new((available.x-left-20.0).max(100.0),available.y),egui::Layout::top_down(egui::Align::Min),|ui| {
+                    if crate::ui::twilight_equipment::draw(ui,p) {
+                        ctx.data_mut(|d|d.insert_temp(egui::Id::unique("twilight-open-outfits"),true));
+                    }
+                });
+            }
+        });
+'''
+    write(inventory,text[:start]+wrapper+text[end:])
     # Native page bodies share one central window, retaining state and permissions.
     widgets=b+'ui/widgets.rs'
     edit(widgets,'        super::layout::set_partial_outside(ctx, egui::Id::unique(self.id), self.partial_outside);','''        if super::twilight_screen::handles(ctx,self.id) {
@@ -45,6 +73,7 @@ def apply(root, read, write, edit):
     bars=b+'ui/bars.rs'
     edit(bars,'mod graphics;','mod graphics;\nmod twilight;')
     edit(bars,'pub enum BarAction {','''pub enum BarAction {
+    TwilightQuick,
     TwilightAssets,
     TwilightScripts,
     TwilightChat,
@@ -75,6 +104,7 @@ def apply(root, read, write, edit):
         "conversations" => return BarAction::TwilightChat,''')
     edit(bars,'        "preferences" => toggle("options", &mut panels.settings),','        "preferences" => return BarAction::TwilightSettings(super::options::Page::Layout,0),')
     edit(app,'            BarAction::None => {}','''            BarAction::None => {}
+            BarAction::TwilightQuick => {self.twilight_panel_pointer(); self.twilight_input.quick_prefs=!self.twilight_input.quick_prefs;}
             BarAction::TwilightAssets => { self.twilight_panel_pointer(); self.inventory_ui.twilight_asset_workspace=true; }
             BarAction::TwilightScripts => { self.twilight_panel_pointer(); self.inventory_ui.twilight_bulk_scripts=true; }
             BarAction::TwilightChat => { if !self.twilight_close_chat() { self.start_chat(); } }

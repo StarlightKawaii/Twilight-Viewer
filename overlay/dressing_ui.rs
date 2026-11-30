@@ -1,5 +1,20 @@
 //! Character-sheet layout: actual attachment points around a 3D avatar.
-use super::*;
+use crate::{world::World,theme::Palette};
+use super::appearance::items;
+use egui::{RichText,Vec2};
+use uuid::Uuid;
+#[derive(Clone,Default)]
+struct State {twilight_view:aurora_render::preview::View,selected_item:Option<Uuid>}
+#[derive(Clone,Default)]
+struct Data {used:usize,blocked:bool,hidden:bool,groups:Vec<Vec<(u8,String,Vec<(Uuid,String)>)>>}
+const DATA:&str="twilight-equipment-data";
+const STATE:&str="twilight-equipment-view";
+pub(crate) fn draw(ui:&mut egui::Ui,p:&Palette)->bool {
+    let mut state=ui.ctx().data(|d|d.get_temp::<State>(egui::Id::unique(STATE))).unwrap_or_default();
+    let data=ui.ctx().data(|d|d.get_temp::<Data>(egui::Id::unique(DATA))).unwrap_or_else(||Data{groups:vec![Vec::new();11],..Default::default()});
+    let result=draw_inner(ui,p,&data,&mut state);
+    ui.ctx().data_mut(|d|d.insert_temp(egui::Id::unique(STATE),state));result
+}
 const LEFT:[(&str,&[&str]);5]=[
     ("Head and face",&["skull","head","eye","ear","nose","mouth","chin","jaw","tongue"]),
     ("Neck and chest",&["neck","chest","pec"]),
@@ -19,30 +34,36 @@ fn category(name:&str)->usize {
     for (i,(_,keys)) in LEFT.iter().chain(RIGHT.iter()).enumerate() {if keys.iter().any(|key|name.contains(key)) {return i;}}
     8
 }
-pub(super) fn draw(ui:&mut egui::Ui,p:&Palette,world:&World,st:&mut AppearanceUi) {
-    st.twilight_view.background=[p.field.r() as f32/255.0,p.field.g() as f32/255.0,p.field.b() as f32/255.0,1.0];
+pub(crate) fn publish(ctx:&egui::Context,world:&World) {
     let points=world.worn_attachment_points();
-    let used=points.len();let free=38usize.saturating_sub(used);
-    ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new(format!("Attachments: {used} / 38 · {free} free")).color(if used>=38 {p.warn} else {p.ink}));
-        if ui.button("Outfits and clothing layers").clicked() {st.twilight_list_mode=true;}
-        if ui.button("Reset preview").clicked() {st.twilight_view.reset_camera();}
-    });
-    ui.small("Drag the avatar to rotate · Scroll to zoom · Counts share SL's 38-item limit, including HUDs");
     let mut groups:Vec<Vec<(u8,String,Vec<(Uuid,String)>)>>=vec![Vec::new();11];
     for (point,attach) in &world.avatar_lib.attach_points {
         let name=world.avatar_lib.attach_names.get(point).map(|s|items::point_name(s).to_owned()).unwrap_or_else(||format!("Point {point}"));
         let group=if attach.hud {10} else {category(&name)};
         let mut worn:Vec<_>=points.iter().filter(|(_,p)|**p==*point).map(|(id,_)|{
-            let name=world.inventory.items.get(id).map(|it|it.name.clone()).or_else(||world.temp_attachment_names.get(id).cloned()).unwrap_or_else(||"Temporary attachment".into());(*id,name)
+            let name=world.inventory.items.get(id).map(|it|it.name.clone()).or_else(||world.temp_attachment_names.get(id).map(str::to_owned)).unwrap_or_else(||"Temporary attachment".into());(*id,name)
         }).collect();
         worn.sort_by(|a,b|a.1.to_lowercase().cmp(&b.1.to_lowercase()));
         if world.rlva.has("showinv") {worn.clear();}
         groups[group].push((*point,name,worn));
     }
     for group in &mut groups {group.sort_by(|a,b|a.1.cmp(&b.1));}
+    let data=Data{used:points.len(),blocked:world.rlva_studio_refused(),hidden:world.rlva.has("showinv"),groups};
+    ctx.data_mut(|d|d.insert_temp(egui::Id::unique(DATA),data));
+}
+fn draw_inner(ui:&mut egui::Ui,p:&Palette,data:&Data,st:&mut State)->bool {
+    let mut outfits=false;
+    st.twilight_view.background=[p.field.r() as f32/255.0,p.field.g() as f32/255.0,p.field.b() as f32/255.0,1.0];
+    let used=data.used;let free=38usize.saturating_sub(used);let groups=&data.groups;
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new(format!("Attachments: {used} / 38 · {free} free")).color(if used>=38 {p.warn} else {p.ink}));
+        if ui.button("Outfits and layers").clicked() {outfits=true;}
+        if ui.button("Reset view").clicked() {st.twilight_view.reset_camera();}
+    });
+    ui.small("Drag to rotate · Scroll to zoom · 38 attachments shared with HUDs");
+    if data.hidden {ui.small("Item names are hidden by your current RLVa restrictions.");}
     let h=(ui.available_height()-64.0).max(310.0);
-    let side=(ui.available_width()*0.25).clamp(165.0,260.0);
+    let side=(ui.available_width()*0.25).clamp(130.0,220.0);
     let center=(ui.available_width()-side*2.0-24.0).max(100.0);
     ui.horizontal_top(|ui| {
         ui.vertical(|ui| {
@@ -51,7 +72,7 @@ pub(super) fn draw(ui:&mut egui::Ui,p:&Palette,world:&World,st:&mut AppearanceUi
         });
         ui.vertical(|ui| {
             ui.set_width(center);
-            if world.rlva_studio_refused() {
+            if data.blocked {
                 ui.add_sized(Vec2::new(center,h),egui::Label::new("Avatar preview is unavailable under the current RLVa restrictions."));
             } else if let Some(model)=crate::twilight_dressing::model(ui.ctx()) {
                 aurora_render::preview::paint(ui,egui::Id::unique("twilight-avatar-preview"),model,&mut st.twilight_view,Vec2::new(center,h));
@@ -66,8 +87,9 @@ pub(super) fn draw(ui:&mut egui::Ui,p:&Palette,world:&World,st:&mut AppearanceUi
         });
     });
     ui.collapsing("HUD attachment points",|ui| {card(ui,p,st,"HUDs",&groups[10],140.0,10);});
+    outfits
 }
-fn card(ui:&mut egui::Ui,p:&Palette,st:&mut AppearanceUi,label:&str,points:&[(u8,String,Vec<(Uuid,String)>)],height:f32,index:usize) {
+fn card(ui:&mut egui::Ui,p:&Palette,st:&mut State,label:&str,points:&[(u8,String,Vec<(Uuid,String)>)],height:f32,index:usize) {
     let count:usize=points.iter().map(|(_,_,items)|items.len()).sum();
     egui::Frame::new().fill(p.field).stroke(egui::Stroke::new(1.0,p.muted_dim.gamma_multiply(0.4))).inner_margin(6).show(ui,|ui| {
         ui.set_width(ui.available_width());

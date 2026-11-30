@@ -97,11 +97,11 @@ impl App {
         }
         if self.demo && world && std::env::var_os("TWILIGHT_OFFLINE_TEST").is_some() {
             if std::env::var("TWILIGHT_DEMO_CONTROLS").as_deref()==Ok("workspace") {
-                let tab=match self.frame_count {730=>Some(1),740=>Some(2),750=>Some(3),760=>Some(4),770=>Some(5),_=>None};
+                let tab=match self.frame_count {730=>Some(1),740=>Some(2),750=>Some(3),760=>Some(4),770=>Some(0),_=>None};
                 if let Some(tab)=tab {self.twilight_select_screen(Some(tab));}
                 if [725,735,745,755,765,810].contains(&self.frame_count) {
                     eprintln!("twilight-workspace tab={:?} inventory={} map={} people={} groups={} places={}",self.twilight_input.workspace,self.panels.inventory,self.panels.world_map,self.panels.people,self.panels.people_tab==ui::people::TAB_GROUPS,self.panels.places);
-                    if self.twilight_input.workspace==Some(5) {eprintln!("twilight-appearance preview={} slots={}",crate::twilight_dressing::model(&self.egui_ctx).is_some(),self.world.avatar_lib.attach_points.len());}
+                    if self.twilight_input.workspace==Some(0) {eprintln!("twilight-appearance preview={} slots={}",crate::twilight_dressing::model(&self.egui_ctx).is_some(),self.world.avatar_lib.attach_points.len());}
                 }
             }
             if self.frame_count==750 && std::env::var("TWILIGHT_DEMO_CONTROLS").as_deref()==Ok("main-menu") {
@@ -276,7 +276,7 @@ impl App {
     }
 
     fn twilight_ui_active(&self) -> bool {
-            self.twilight_input.main_menu || self.build.open || self.panels.chat || self.panels.inventory || self.panels.world_map || self.panels.settings || self.panels.snapshot
+            self.twilight_input.main_menu || self.twilight_input.quick_prefs || self.build.open || self.panels.chat || self.panels.inventory || self.panels.world_map || self.panels.settings || self.panels.snapshot
             || self.panels.people || self.panels.places || self.panels.search || self.panels.appearance
             || self.panels.gestures || self.panels.texture_library || self.panels.voice_controls
             || self.panels.about || self.panels.grid_status
@@ -291,6 +291,7 @@ impl App {
         if !self.settings.twilight_mmo_interface || !self.in_world() 
             || self.context_menu.is_some() || self.build.open
             || egui::Popup::is_any_open(&self.egui_ctx) { return false; }
+        if self.twilight_input.quick_prefs {self.twilight_input.quick_prefs=false;return true;}
         if self.panels.settings { self.panels.settings=false; return true; }
         if self.twilight_input.workspace.is_some() { self.twilight_select_screen(None); return true; }
         if self.twilight_input.main_menu {
@@ -393,6 +394,7 @@ impl App {
     pub(super) fn show_twilight_pace(&mut self, ctx: &egui::Context, p: &crate::theme::Palette) {
         if !self.in_world() || !self.settings.twilight_mmo_interface { return; }
         self.show_twilight_main_menu(ctx, p);
+        self.show_twilight_quick_prefs(ctx, p);
         self.show_twilight_acoustics(ctx, p);
         let work = ui::layout::work_area(ctx);
         let mut changed = false;

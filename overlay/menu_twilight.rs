@@ -16,6 +16,7 @@ pub(super) fn toolbar(ui: &mut egui::Ui,p: &Palette,panels: &mut Panels,st: &Sta
                 menu::searchable(ui,p,|ui| body(ui,p,panels,st,out,group));
             });
         }
+        if ui.add_sized([100.0,32.0],egui::Button::new("Quick Prefs")).clicked() {*out=BarAction::TwilightQuick;}
         crate::ui::twilight_art::header(ui);
     });
 }
