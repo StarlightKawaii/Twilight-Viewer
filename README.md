@@ -5,29 +5,29 @@ Derived from Aurora Viewer, which includes credited ports of Linden Lab and
 other viewer code. This repository keeps a frozen upstream source revision
 and a small, reviewable set of Twilight changes.
 
-**Status:** private development build for Apple Silicon, version 0.1.3-dev.1.
-The release compile, 150 audio unit tests, and all 12 hosted Mac offline scene checks passed.
-The M4 render/map check passed. Further M4 desktop control checks were stopped
-when their temporary first-person test captured the human pointer; those controls
-passed on the hosted Mac. The build checks scene pixels and graphics errors,
-including the M4 black-screen regression.
-Live SL behavior is still unverified. Not approved or certified by Linden Lab.
+**Status:** private development build for Apple Silicon, version 0.1.4-dev.1.
+Builds now run locally on the Mac, with the compiler and output on the external
+drive. The state, script-import, navigation and audio unit checks passed locally.
+The new UI, mouse behavior and live SL login still need manual testing. The
+previous 0.1.3 render/map result does not prove this version's new behavior.
+Not approved or certified by Linden Lab.
 
 This software is not provided or supported by Linden Lab, the makers of Second Life.
 
 ## Try the development build
 
-[Twilight Viewer 0.1.3-dev.1 Mac build and tests](https://github.com/annawolf8a/Twilight-Viewer/actions/runs/46322027110).
-Sign into the GitHub account that owns this private repository.
+Local build output goes to `/Volumes/TwilightBuild/Twilight-Viewer/dist/`.
+Finished copies go in `/Volumes/UNTITLED/Twilight Viewer/Build-0.1.4-*`.
+GitHub stores the source. Its workflows are manual only, so saving code does
+not start a hosted build.
 
-1. Unzip the downloaded artifact.
-2. Unzip the `macos-arm64.zip` inside it to get `Twilight Viewer.app`.
-3. Move the app to your chosen folder and open it yourself.
+1. Open the finished build folder, or unzip its `macos-arm64.zip`.
+2. Close an older running copy of Twilight Viewer.
+3. Open the new `Twilight Viewer.app` yourself.
 
 The download also contains matching source, SHA-256 checksums and binary
 provenance. This is an ad-hoc signed test app, not Apple notarized. Live SL
 login, bulk uploads and performance still need testing by the human.
-The Actions download is retained until December 13, 2026.
 
 ## Controls
 
@@ -41,14 +41,15 @@ The Actions download is retained until December 13, 2026.
 | V | Switch between first-person and third-person views |
 | B | Open Edit tools and free the pointer; press again to close and return |
 | P | Open the existing photography workspace and free the pointer |
-| Escape | Close the active chat/menu; from a clear first-person view, toggle the free pointer |
+| Escape | Close the active page/chat, or open the separate Main Menu |
+| Alt (hold) | Free the mouse temporarily; release to resume the same camera angle |
 | M | Open or close the full world map |
-| I | Open or close inventory |
+| I | Open or close Inventory & Appearance; detached mode opens the movable inventory |
 | Right-click | Open the existing menu for the object in your sights |
 | Enter | Open chat; typing keeps control of the keys |
 
 B and P appear in the normal shortcut preferences and can be rebound.
-Preferences > Camera has a switch for starting in first person. The Pace control offers Small steps or Normal walk and shows measured horizontal speed.
+Settings > Camera and movement has a switch for starting in first person. The Pace control offers Small steps or Normal walk and shows measured horizontal speed.
 Small steps keeps the simulator's native nudge controls active while walking; Shift uses normal running.
 This is an experimental live-grid option, not a guaranteed metres-per-second cap.
 It does not slow the camera or animation to imitate slower movement.
@@ -102,19 +103,49 @@ or placing a prim is a separate action with the normal permissions. Previewing
 an arbitrary inventory object before rez is limited to the asset data SL
 legitimately supplies; protected contents are never extracted.
 
-## Appearance
+## Twilight interface
 
-Twilight uses a charcoal-plum desktop skin, silver text, flat tabs, and compact
-traditional toolbars, inventory, map and profile windows. Its editable skin
-folder is named twilight. Existing customized Aurora skin files are not reused.
+The central MMO workspace contains Inventory & Appearance, Map, People, Groups
+and Places tabs. Each uses the same plum panels, silver borders, lavender
+selection and original moon/willow trim, with ordinary readable labels.
+The main pages float in the scene with space around them. Rounded silver
+willow frames and curved plum buttons use original generated artwork. Button
+end caps, frame corners and the central gem keep their shape as windows resize.
+Native text, keyboard focus and clickable controls remain in use.
+Five compact menus organize Explore, Create, Photo, Connect and Twilight tools.
 
-Twilight uses original moonlit forest login artwork and a matching
-crescent/aperture icon. See [asset details](docs/ASSETS.md).
+Inventory & Appearance combines the real inventory on the left with a local
+3D model of the avatar on the right. Rotate and zoom without changing the
+world camera or avatar heading. Body, mesh, ordinary prim and sculpt attachment
+models use already supplied geometry and textures; no export or extra inventory
+permissions are added. The preview uses a stable pose and its own lighting.
+Attachment lists sit beside matching body areas. They show actual attachment
+points, including temporary attachments and HUDs in the shared count. SL's
+38-attachment limit is shared across all points and includes HUDs; there is no
+invented per-point limit. Body parts and clothing layers remain in Outfits and
+layers with their normal wear, edit and detach permissions.
 
-Loading objects use soft lavender and silver fae mist with sparse warm lights.
-The effect is see-through and fades into the arriving texture. Preferences >
-Camera contains its strength and enable controls. Reduced motion disables it.
-This changes only local rendering; no effect data is written into shared assets.
+Separate Inventory gives the real inventory its own movable window for rezzing.
+Combine with Appearance restores the shared page without resetting its searches,
+filters or favorite folders. The display choice is saved with the UI layout.
+
+Esc opens a separate Main Menu with Return to World, Quick Preferences, Settings,
+Keyboard and mouse, About, Log out and Quit. SL keeps running. Holding Alt frees
+the pointer. Chat and other open windows pause mouse look until they close.
+The same camera angle is retained. Quick Prefs provides draw distance, main
+volume, small walking steps, fae mist and local Environment choices, with a link
+to saved environments and full Settings. Settings has clear categories for
+Inventory, Maps and places, People, Groups and chat, Camera and movement,
+Building, Photography, Sound and media, Privacy, Interface and System.
+
+RLVa support and its settings remain. Camera/preview and environment locks,
+inventory visibility, map and normal object/inventory permissions still apply.
+No existing restriction is bypassed by the new workspace.
+
+World loading uses moving curls of transparent silver/lavender mist and warm
+leaf-shaped motes. Its local reveal lasts long enough to see the motion; network
+asset loading is not delayed. Strength, off and Reduced Motion controls remain.
+UI animations have a separate switch and start off.
 
 ## Mac build
 
@@ -139,9 +170,20 @@ with spaces. Its cache, toolchain and temporary directories are under .tools
 on the same drive. Leave at least 35 GiB free for a first build. It does not
 replace any installed viewer, import passwords or launch a grid session.
 
-GitHub Actions also builds on an Apple Silicon runner. A successful workflow
-uploads a development .app archive and the matching complete patched source.
-The app is ad-hoc signed for testing, not Apple notarized.
+For this Mac, the build disk image is `Twilight-Build.sparsebundle` in the
+external Twilight Viewer folder. It mounts as `/Volumes/TwilightBuild`.
+The isolated Rust installation is inside the project on that image:
+
+```sh
+cd /Volumes/TwilightBuild/Twilight-Viewer
+PATH="$PWD/.tools/cargo/bin:$PATH" bash tools/build-macos.sh
+```
+
+The original upstream Git metadata is preserved beside the project, outside
+the compiled source. The source-archive build uses Twilight's supplied version
+tag. Local builds run no mouse-capturing screenshot checks automatically.
+GitHub workflows remain available for a deliberate manual run. They do not
+start on pushes. The app is ad-hoc signed for testing, not Apple notarized.
 
 ## Source and licensing
 

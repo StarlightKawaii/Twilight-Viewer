@@ -45,3 +45,19 @@ and water add no reverberation. The existing sound-delivery, mute, parcel and
 permission rules remain in use. Voice, music and media are outside this room
 reflection effect. This is a limited local acoustic approximation, not Linden
 Lab approval of this viewer or a full multi-bounce acoustic simulation.
+
+## 0.1.4 interface and appearance changes
+
+The new menus, native-page workspace, read-only avatar preview and loading mist
+change local presentation. They do not add a grid protocol, export option or
+permissions shortcut. Environment choices keep the existing local EEP path and
+RLVa locks. Attachment counts use the normal shared SL limit, and wear/rez
+operations keep their original checks. Existing RLVa support is retained.
+
+The current [Third-Party Viewer Policy](https://secondlife.com/corporate/third-party-viewers)
+was reviewed again for these changes. This is an implementation review, not
+Linden Lab approval or a certification of every upstream feature. The policy
+requires normal permission/privacy protections, a distinct viewer identity,
+and restrictions on changes to shared world behavior. Private personal builds
+and distribution have different disclosure duties; keep the included notices
+and privacy information with any distribution.
