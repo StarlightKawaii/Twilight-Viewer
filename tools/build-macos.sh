@@ -54,6 +54,8 @@ rustc --test "$task_root/overlay/acoustics.rs" -o "$task_root/test-output/twilig
 "$task_root/test-output/twilight-acoustics-tests"
 rustc --test "$task_root/overlay/navigation_model.rs" -o "$task_root/test-output/twilight-navigation-tests"
 "$task_root/test-output/twilight-navigation-tests"
+rustc --edition=2024 --test "$task_root/tests/hud_pointer_harness.rs" -o "$task_root/test-output/twilight-hud-pointer-tests"
+"$task_root/test-output/twilight-hud-pointer-tests"
 cargo test --release --locked -p aurora-audio --lib
 cargo build --release --locked --target aarch64-apple-darwin -p aurora-viewer
 cd "$task_root"

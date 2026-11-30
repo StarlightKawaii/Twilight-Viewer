@@ -5,7 +5,7 @@ Derived from Aurora Viewer, which includes credited ports of Linden Lab and
 other viewer code. This repository keeps a frozen upstream source revision
 and a small, reviewable set of Twilight changes.
 
-**Status:** private development build for Apple Silicon, version 0.1.4-dev.1.
+**Status:** private development build for Apple Silicon, version 0.1.4-dev.2.
 Builds now run locally on the Mac, with the compiler and output on the external
 drive. The state, script-import, navigation and audio unit checks passed locally.
 The new UI, mouse behavior and live SL login still need manual testing. The
@@ -28,6 +28,17 @@ not start a hosted build.
 The download also contains matching source, SHA-256 checksums and binary
 provenance. This is an ad-hoc signed test app, not Apple notarized. Live SL
 login, bulk uploads and performance still need testing by the human.
+
+Graphics has its own Settings section. Fae effects has its own section too.
+
+## First-person HUD hotfix
+
+Holding Alt now gives visible HUDs the normal pointer click before captured
+weapon controls. Touch scripts, media buttons and mouse release share the
+normal HUD path. Alt is consumed only for the free first-person HUD pointer;
+world controls, build gestures and the existing RLVa checks stay in place.
+Seven offline routing regressions use the actual HUD handler with inert
+scene/media doubles. Live HUD behavior still needs a manual in-world check.
 
 ## Controls
 

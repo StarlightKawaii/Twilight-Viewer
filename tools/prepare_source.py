@@ -468,6 +468,8 @@ def prepare(source: Path, verify_git: bool = True) -> dict[str, str]:
 
     from patch_twilight14 import apply as apply_twilight14, brand_locale
     overrides=apply_twilight14(ROOT,read,write,edit)
+    from patch_hud_pointer import apply as apply_hud_pointer
+    apply_hud_pointer(ROOT,read,write,edit)
     for path in sorted((source / "crates/aurora-i18n/locales").glob("*.ftl")):
         rel=path.relative_to(source).as_posix()
         write(rel,brand_locale(read(rel),overrides,path.stem=="en"))
@@ -501,7 +503,7 @@ def prepare(source: Path, verify_git: bool = True) -> dict[str, str]:
 
 
 def patch_digest() -> str:
-    paths = [ROOT / "upstream.lock.json", *sorted((ROOT / "overlay").rglob("*")), *sorted((ROOT / "assets").rglob("*")), Path(__file__).resolve(), ROOT / "tools/brand_icon.py", ROOT / "tools/vendor_wgpu.py", ROOT / "tools/patch_studio.py", ROOT / "tools/patch_twilight14.py"]
+    paths = [ROOT / "upstream.lock.json", *sorted((ROOT / "overlay").rglob("*")), *sorted((ROOT / "assets").rglob("*")), Path(__file__).resolve(), ROOT / "tools/brand_icon.py", ROOT / "tools/vendor_wgpu.py", ROOT / "tools/patch_studio.py", ROOT / "tools/patch_twilight14.py", ROOT / "tools/patch_hud_pointer.py"]
     return digest(b"".join(p.relative_to(ROOT).as_posix().encode() + b"\0" + p.read_bytes() for p in paths if p.is_file()))
 
 
