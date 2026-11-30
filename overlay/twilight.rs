@@ -408,6 +408,10 @@ impl App {
         self.show_twilight_main_menu(ctx, p);
         self.show_twilight_quick_prefs(ctx, p);
         self.show_twilight_acoustics(ctx, p);
+        if self.demo && self.frame_count == 750 {
+            eprintln!("twilight-skin name={} bars={} inventory={}", self.skin.name, self.settings.classic_bars, self.settings.classic_inventory);
+        }
+        if self.twilight_input.workspace.is_some() || self.twilight_input.main_menu || self.panels.settings || self.panels.snapshot {return;}
         let work = ui::layout::work_area(ctx);
         let mut changed = false;
         egui::Area::new(egui::Id::unique("twilight-pace"))
@@ -427,9 +431,6 @@ impl App {
                 }).response.on_hover_text(aurora_i18n::tr!("twilight-pace-help"));
             });
         if changed && !self.demo { self.settings.save(); }
-        if self.demo && self.frame_count == 750 {
-            eprintln!("twilight-skin name={} bars={} inventory={}", self.skin.name, self.settings.classic_bars, self.settings.classic_inventory);
-        }
     }
 }
 

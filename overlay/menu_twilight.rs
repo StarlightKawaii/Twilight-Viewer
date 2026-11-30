@@ -17,7 +17,7 @@ pub(super) fn toolbar(ui: &mut egui::Ui,p: &Palette,panels: &mut Panels,st: &Sta
             });
         }
         if ui.add_sized([100.0,32.0],egui::Button::new("Quick Prefs")).clicked() {*out=BarAction::TwilightQuick;}
-        crate::ui::twilight_art::header(ui);
+        crate::ui::twilight_art::corner(ui);
     });
 }
 pub(super) fn tree(ui: &mut egui::Ui,p: &Palette,panels: &mut Panels,st: &StatusInfo,out: &mut BarAction) {

@@ -39,6 +39,8 @@ def write_brand(source: Path) -> list[Path]:
     data = original.read_bytes() if original.exists() else png(256)
     written = []
     for path in sorted(brand.glob("*.png")):
+        if path.name.startswith("twilight-"):
+            continue
         path.write_bytes(data)
         written.append(path)
     logo = brand / "aurora-logo.png"

@@ -5,6 +5,15 @@ import re
 def apply(root, read, write, edit):
     b='crates/aurora-viewer/src/'
     app,settings=b+'app.rs',b+'settings.rs'
+    edit(settings,'            show_people: true,','            show_people: false,')
+    edit(app,'                if self.camera.mouselook() && !vr_active {','                if self.camera.mouselook() && !vr_active && !self.twilight_pointer_free() {')
+    mini_start=read(app).index('                let mut open = self.panels.minimap;\n                mini.extend(self.minimap_ui.window(')
+    mini_end=read(app).index('                for ma in mini {',mini_start)
+    mini=read(app)[mini_start:mini_end]
+    write(app,read(app)[:mini_start]+'''                // Keep the corner map available in the world, without covering
+                // full pages or forgetting the user's map-open preference.
+                if !(self.settings.twilight_mmo_interface && (self.twilight_input.workspace.is_some() || self.panels.settings || self.panels.snapshot)) {
+'''+mini+'                }\n'+read(app)[mini_end:])
     # Copy each original module through the same manifest as all other edits.
     modules={
         'main_menu.rs':'app/twilight_menu.rs',
@@ -232,6 +241,7 @@ def apply(root, read, write, edit):
     # Remove product-brand words from UI values only. IDs, compatibility
     # paths, protocol names and required source/staff acknowledgements stay.
     overrides={
+        'app-mouselook-leave':'Esc · Main Menu    Hold Alt · Free mouse',
         'ui-options-layout':'Windows and menus',
         'common-preferences':'Settings',
         'ui-options-page-appearance':'Fonts and colors',

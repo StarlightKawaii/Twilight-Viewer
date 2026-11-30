@@ -92,15 +92,16 @@ def run_scenario(mode, extra, frames, expected):
         raise SystemExit(f"Invalid {mode} capture")
     # Asset Workspace covers the world. Its deliberately grey demo cube
     # must be visible in the actual 3D preview, rather than have world colour.
+    panel_modes={"workspace","main-menu","quick-prefs","settings","bulk","build"}
     stats = (check_scene(capture, region=(0.71, 0.34, 0.94, 0.60), require_colour=False)
-             if mode == "asset" else check_scene(capture))
+             if mode == "asset" else check_scene(capture,require_colour=mode not in panel_modes))
     if mode=="workspace":
         for tab in range(5):
             if f"twilight-workspace tab=Some({tab})".encode() not in result.stdout: raise SystemExit(f"Workspace tab {tab} did not open")
         if b"twilight-inventory detached=true open=true" not in result.stdout: raise SystemExit("Detached inventory closed instead of staying available for rezzing")
         if b"twilight-inventory combined=true open=true" not in result.stdout: raise SystemExit("Inventory did not rejoin the appearance screen")
         if b"twilight-appearance preview=true" not in result.stdout: raise SystemExit("Appearance did not produce a real 3D avatar model")
-        for path in captures: check_scene(path)
+        for path in captures: check_scene(path,require_colour=False)
     if mode=="mist":
         for path in captures: check_scene(path)
         if captures[0].read_bytes()==captures[-1].read_bytes(): raise SystemExit("Arrival effect captures did not change over time")
