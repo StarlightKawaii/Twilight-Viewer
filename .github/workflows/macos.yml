@@ -1,8 +1,6 @@
 name: Twilight Mac development build
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:

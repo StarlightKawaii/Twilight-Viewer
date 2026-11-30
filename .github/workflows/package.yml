@@ -1,8 +1,6 @@
 name: Package verified Mac binary
 
 on:
-  push:
-    branches: [packaging/review]
   workflow_dispatch:
     inputs:
       source_run:

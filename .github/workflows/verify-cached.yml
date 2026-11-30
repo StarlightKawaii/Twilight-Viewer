@@ -1,8 +1,6 @@
 name: Verify compiled MMO Mac build
 
 on:
-  push:
-    branches: [verification/mmo]
   workflow_dispatch:
 
 permissions:
