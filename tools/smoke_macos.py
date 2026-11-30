@@ -14,7 +14,8 @@ binary = root / "dist/Twilight Viewer.app/Contents/MacOS/twilight-viewer"
 out = root / "test-output"
 out.mkdir(exist_ok=True)
 scenarios = [
-    ("workspace", {"TWILIGHT_DEMO_CONTROLS":"workspace"}, "725,735,745,755,765,820,840,865", b"twilight-workspace tab=Some(0)"),
+    ("rlva-camera", {"AURORA_DEMO_RLVA":"no-mouselook"},880,b"RLVa demo: no-mouselook, frame 880"),
+    ("workspace", {"TWILIGHT_DEMO_CONTROLS":"workspace"}, "700,719,725,735,745,755,765,820,840,865", b"twilight-workspace tab=Some(0)"),
     ("main-menu", {"TWILIGHT_DEMO_CONTROLS":"main-menu"},760,b"twilight-main-menu open=true pointer_free=true"),
     ("quick-prefs", {"TWILIGHT_DEMO_CONTROLS":"quick-prefs"},760,b"twilight-quick-prefs open=true"),
     ("settings", {"TWILIGHT_DEMO_CONTROLS":"settings"},760,b"twilight-settings page=maps open=true"),
@@ -47,12 +48,16 @@ def finder_limits():
     _, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
     resource.setrlimit(resource.RLIMIT_NOFILE, (min(256, hard), hard))
 
-for mode, extra, frames, expected in scenarios:
+def run_scenario(mode, extra, frames, expected):
     capture = out / f"twilight-{mode}.png"
     env = dict(os.environ, AURORA_DEMO="1", TWILIGHT_OFFLINE_TEST="1", AURORA_CAPTURE=str(capture),
                AURORA_CAPTURE_EXIT="1", AURORA_CAPTURE_FRAMES=str(frames), **extra)
-    result = subprocess.run([str(binary), "--title", f"Test Twilight {mode} offline"], env=env,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=180, preexec_fn=finder_limits)
+    try:
+        result = subprocess.run([str(binary), "--title", f"Test Twilight {mode} offline"], env=env,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=180, preexec_fn=finder_limits)
+    except subprocess.TimeoutExpired as exc:
+        (out / f"twilight-{mode}.log").write_bytes(exc.stdout or b"")
+        raise SystemExit(f"Offline {mode} timed out; partial log and captures retained")
     (out / f"twilight-{mode}.log").write_bytes(result.stdout)
     captures=([capture.with_name(f"{capture.stem}-{frame}.png") for frame in str(frames).split(",")] if "," in str(frames) else [capture])
     if result.returncode != 0 or not all(path.exists() for path in captures):
@@ -63,6 +68,9 @@ for mode, extra, frames, expected in scenarios:
         raise SystemExit(f"Offline {mode} did not reach the requested state")
     if b"twilight-skin name=twilight bars=true inventory=true" not in result.stdout and frames == 760 and mode != "photo":
         raise SystemExit("Twilight skin or desktop layout missing")
+    if mode=="rlva-camera":
+        state=re.search(rb"RLVa demo: no-mouselook, frame 880[^\n]*mouselook=false, cursor held=false",result.stdout)
+        if not state: raise SystemExit("RLVa camera restriction was not enforced")
     if mode == "movement" and b"twilight-small-steps held=true wire=true run=true" not in result.stdout:
         raise SystemExit("Small steps or Shift override failed")
     if mode == "pointer" and b"twilight-pointer-stable true" not in result.stdout:
@@ -98,3 +106,15 @@ for mode, extra, frames, expected in scenarios:
         if captures[0].read_bytes()==captures[-1].read_bytes(): raise SystemExit("Arrival effect captures did not change over time")
     print(f"Scene pixels: {stats}")
     print(f"Captured offline {mode} scene: {capture.name}")
+
+selected={name for name in os.environ.get("TWILIGHT_SMOKE_MODES","").split(",") if name}
+failures=[]
+for mode, extra, frames, expected in scenarios:
+    if selected and mode not in selected: continue
+    try:
+        run_scenario(mode,extra,frames,expected)
+    except (SystemExit,Exception) as exc:
+        failures.append(f"{mode}: {exc}")
+        print(f"FAILED {mode}: {exc}",flush=True)
+if failures:
+    raise SystemExit("Offline scene checks failed:\n"+"\n".join(failures))
