@@ -14,6 +14,21 @@ Not approved or certified by Linden Lab.
 
 This software is not provided or supported by Linden Lab, the makers of Second Life.
 
+## UI previews
+
+Local dev.8 UI work: soft, seamless marble follows the chosen window colours.
+The compass, nearby list and alert below use sample data. These are offline
+component renders, not live-grid screenshots or FPS measurements. The source
+snapshot on this branch may be older than this local preview.
+
+![Soft marble interface with a compass, nearby people and a fae alert](docs/screenshots/ui-soft-marble-dev8.png)
+
+The same neutral marble tile repeated 2×2, without lines hiding its joins:
+
+<img src="docs/screenshots/marble-seamless-dev8.png" alt="White marble tile repeated twice in each direction" width="480" />
+
+[View the previews and details](docs/SCREENSHOTS.md)
+
 ## Try the development build
 
 Local build output goes to `/Volumes/TwilightBuild/Twilight-Viewer/dist/`.
