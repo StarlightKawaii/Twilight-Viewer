@@ -89,7 +89,7 @@ impl App {
         ui::widgets::Floater::new("twilight-quick-prefs","Quick Preferences",egui::pos2(24.0,100.0),egui::vec2(340.0,470.0)).show(ctx,p,&mut open,|ui| {
             ui::twilight_art::header(ui);
             ui.label(egui::RichText::new("View and movement").color(p.violet_pale));
-            changed|=ui.add(egui::Slider::new(&mut self.settings.draw_distance,32.0..=512.0).text("Draw distance").suffix(" m")).changed();
+            changed|=ui.add(egui::Slider::new(&mut self.settings.draw_distance,32.0..=512.0).clamping(egui::SliderClamping::Edits).text("Draw distance").suffix(" m")).changed();
             changed|=ui.checkbox(&mut self.settings.twilight_small_steps,"Small walking steps").changed();
             ui.separator();
             ui.label(egui::RichText::new("Sound").color(p.violet_pale));
