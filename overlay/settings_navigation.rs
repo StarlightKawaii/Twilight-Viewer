@@ -16,8 +16,7 @@ const SECTIONS:&[(&str,&[&str])]=&[
 pub(super) fn entries(ui:&mut egui::Ui,p:&Palette,st:&mut OptionsUi,searching:bool) {
     for (label,keys) in SECTIONS {
         let active=keys.contains(&st.page.key()) && !st.modified_view;
-        let text=egui::RichText::new(*label).size(13.5).color(if active {p.ink} else {p.muted});
-        let response=ui.add_sized([ui.available_width(),32.0],egui::Button::new(text).fill(if active {p.raised} else {p.field}));
+        let response=crate::ui::twilight_fae::button(ui,p,label,Vec2::new(ui.available_width(),36.0),active);
         if response.clicked() {
             if let Some((page,tab))=Page::parse(keys[0]) {st.open(page,tab);}
         }

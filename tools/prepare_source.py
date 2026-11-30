@@ -472,6 +472,8 @@ def prepare(source: Path, verify_git: bool = True) -> dict[str, str]:
         rel=path.relative_to(source).as_posix()
         write(rel,brand_locale(read(rel),overrides,path.stem=="en"))
     changes["assets/branding/twilight-moon-trim.png"]=(ROOT/"assets/twilight-moon-trim.png").read_bytes()
+    for name in ["twilight-fae-button.png","twilight-fae-frame.png"]:
+        changes["assets/branding/"+name]=(ROOT/"assets"/name).read_bytes()
 
     # Preserve original attributions and explicitly identify the modifications.
     notice = "NOTICE.md"

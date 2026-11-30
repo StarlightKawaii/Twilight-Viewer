@@ -23,6 +23,7 @@ def apply(root, read, write, edit):
         'menu_twilight.rs':'ui/bars/twilight.rs',
         'settings_navigation.rs':'ui/options/twilight_navigation.rs',
         'twilight_art.rs':'ui/twilight_art.rs',
+        'fae_widgets.rs':'ui/twilight_fae.rs',
         'twilight_screen.rs':'ui/twilight_screen.rs',
         'maps_settings.rs':'ui/options/pages/maps.rs',
     }
@@ -30,6 +31,9 @@ def apply(root, read, write, edit):
     edit(b+'main.rs','mod twilight_acoustics;','mod twilight_acoustics;\nmod twilight_navigation;\nmod twilight_dressing;')
     edit(app,'mod twilight;','mod twilight;\nmod twilight_menu;')
     edit(b+'ui/mod.rs','pub mod bars;','pub mod bars;\npub(crate) mod twilight_art;\npub(crate) mod twilight_screen;\npub(crate) mod twilight_equipment;')
+    edit(b+'ui/mod.rs','pub(crate) mod twilight_art;','pub(crate) mod twilight_art;\npub(crate) mod twilight_fae;')
+    edit(b+'theme.rs','            button_radius: 2,','            button_radius: 10,')
+    edit(b+'theme.rs','            window_radius: 3,','            window_radius: 18,')
     edit(app,'    twilight_input: twilight::TwilightInput,','    twilight_input: twilight::TwilightInput,\n    twilight_dressing: crate::twilight_dressing::Dressing,')
     edit(app,'            twilight_input: Default::default(),','            twilight_input: Default::default(),\n            twilight_dressing: Default::default(),')
     edit(app,'        self.twilight_scripts_frame();','        self.twilight_scripts_frame();\n        let dressing_open=(self.panels.inventory || self.panels.appearance) && self.in_world();\n        self.twilight_dressing.update(&self.world,&mut self.scene,&self.egui_ctx,dressing_open);\n        if dressing_open {ui::twilight_equipment::publish(&self.egui_ctx,&self.world);}')
@@ -79,6 +83,13 @@ def apply(root, read, write, edit):
             return super::twilight_screen::show(ctx,p,open,body);
         }
         super::layout::set_partial_outside(ctx, egui::Id::unique(self.id), self.partial_outside);''')
+    edit(widgets,'            slot.shown(ctx, response.response.rect, minimized);','''            slot.shown(ctx, response.response.rect, minimized);
+            if !minimized && matches!(self.id,"preferences"|"inventory"|"conversations"|"twilight-quick-prefs"|"appearance") {
+                super::twilight_fae::border(ctx,response.response.layer_id,response.response.rect);
+            }''')
+    edit(widgets,'            .default_pos(self.default_pos)\n            .resizable(false);','''            .default_pos(self.default_pos)
+            .resizable(false);
+        if self.id=="preferences" {w=w.max_size(work.size()*Vec2::new(0.90,0.90));}''')
     bars=b+'ui/bars.rs'
     edit(bars,'mod graphics;','mod graphics;\nmod twilight;')
     edit(bars,'pub enum BarAction {','''pub enum BarAction {
@@ -145,6 +156,9 @@ def apply(root, read, write, edit):
     edit(b+'ui/menu.rs','const ROW_H: f32 = 22.0;','const ROW_H: f32 = 30.0;')
     # Settings retain mature row handlers, in a new task-specific sidebar.
     options=b+'ui/options.rs'
+    edit(options,'    let size = vec2(1120.0, 720.0).min(screen.size() - vec2(40.0, 80.0)).max(vec2(640.0, 420.0));','    let size = vec2(1060.0, 680.0).min(screen.size()*vec2(0.86,0.82)).max(vec2(640.0,420.0));')
+    edit(options,'    let screen = ctx.content_rect();\n    let size = vec2(1060.0','    let screen = super::layout::work_area(ctx);\n    let size = vec2(1060.0')
+    edit(options,'        pos2((screen.center().x - size.x / 2.0).max(screen.left() + 10.0), 60.0),','        screen.center()-size*0.5,')
     edit(options,'mod pages;','mod pages;\nmod twilight_navigation;')
     edit(options,'    #[default]\n    Graphics,','    Graphics,')
     edit(options,'    Layout,','    #[default]\n    Layout,\n    Maps,')

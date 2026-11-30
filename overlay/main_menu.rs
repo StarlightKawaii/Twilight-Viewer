@@ -4,8 +4,8 @@ impl App {
     pub(super) fn show_twilight_main_menu(&mut self,ctx:&egui::Context,p:&crate::theme::Palette) {
         if !self.in_world() || !self.twilight_input.main_menu {return;}
         let mut chosen=0;
-        egui::Modal::new(egui::Id::unique("twilight-main-menu"))
-            .frame(egui::Frame::new().fill(p.panel).stroke(egui::Stroke::new(1.0,p.violet_light)).inner_margin(22))
+        let shown=egui::Modal::new(egui::Id::unique("twilight-main-menu"))
+            .frame(ui::twilight_fae::surface(p))
             .show(ctx,|ui| {
                 ui.set_width(330.0);
                 ui.horizontal(|ui| {
@@ -15,12 +15,13 @@ impl App {
                 ui.label(egui::RichText::new("Main Menu").size(15.0).color(p.muted));
                 ui.add_space(12.0);
                 for (code,label) in [(1,"Return to world"),(7,"Quick Preferences"),(2,"Settings"),(3,"Keyboard and mouse"),(4,"About Twilight Viewer"),(5,"Log out"),(6,"Quit viewer")] {
-                    if ui.add_sized([330.0,38.0],egui::Button::new(label)).clicked() {chosen=code;}
+                    if ui::twilight_fae::button(ui,p,label,egui::vec2(330.0,40.0),code==1).clicked() {chosen=code;}
                     ui.add_space(5.0);
                 }
                 ui.add_space(6.0);
                 ui.small("Esc · Main Menu     Hold Alt · Free mouse");
             });
+        ui::twilight_fae::border(ctx,shown.response.layer_id,shown.response.rect);
         if chosen==0 {return;}
         self.twilight_input.main_menu=false;
         match chosen {
@@ -108,7 +109,7 @@ impl App {
             changed|=ui.checkbox(&mut self.settings.twilight_fae_mist,"Animated arrival mist").changed();
             changed|=ui.add(egui::Slider::new(&mut self.settings.twilight_mist_strength,0.0..=1.0).text("Mist strength")).changed();
             if self.settings.reduce_motion {ui.small("Reduced Motion currently turns world effects off.");}
-            ui.separator();full=ui.add_sized([ui.available_width(),32.0],egui::Button::new("Full Settings")).clicked();
+            ui.separator();full=ui::twilight_fae::button(ui,p,"Full Settings",egui::vec2(ui.available_width(),36.0),false).clicked();
         });
         if time!=self.panels.time_of_day && !self.world.eep.rlva_locked {
             if time==0 {self.world.eep.clear_local();}

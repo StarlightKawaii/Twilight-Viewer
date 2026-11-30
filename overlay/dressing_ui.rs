@@ -63,8 +63,8 @@ fn draw_inner(ui:&mut egui::Ui,p:&Palette,data:&Data,st:&mut State)->bool {
     });
     ui.small("Drag to rotate · Scroll to zoom · 38 attachments shared with HUDs");
     if data.hidden {ui.small("Item names are hidden by your current RLVa restrictions.");}
-    let h=(ui.available_height()-64.0).max(310.0);
-    let side=(ui.available_width()*0.25).clamp(130.0,220.0);
+    let h=(ui.available_height()-64.0).clamp(210.0,620.0);
+    let side=(ui.available_width()*0.25).clamp(104.0,180.0);
     let center=(ui.available_width()-side*2.0-24.0).max(100.0);
     ui.horizontal_top(|ui| {
         ui.vertical(|ui| {
@@ -76,7 +76,8 @@ fn draw_inner(ui:&mut egui::Ui,p:&Palette,data:&Data,st:&mut State)->bool {
             if data.blocked {
                 ui.add_sized(Vec2::new(center,h),egui::Label::new("Avatar preview is unavailable under the current RLVa restrictions."));
             } else if let Some(model)=crate::twilight_dressing::model(ui.ctx()) {
-                aurora_render::preview::paint(ui,egui::Id::unique("twilight-avatar-preview"),model,&mut st.twilight_view,Vec2::new(center,h));
+                let preview=aurora_render::preview::paint(ui,egui::Id::unique("twilight-avatar-preview"),model,&mut st.twilight_view,Vec2::new(center,h));
+                ui.painter().rect_stroke(preview.rect,16,egui::Stroke::new(1.0,p.violet_light.gamma_multiply(0.5)),egui::StrokeKind::Inside);
             } else {
                 let (rect,_)=ui.allocate_exact_size(Vec2::new(center,h),egui::Sense::hover());
                 ui.painter().text(rect.center(),egui::Align2::CENTER_CENTER,"Loading your avatar…",egui::FontId::proportional(14.0),p.muted);
@@ -92,10 +93,10 @@ fn draw_inner(ui:&mut egui::Ui,p:&Palette,data:&Data,st:&mut State)->bool {
 }
 fn card(ui:&mut egui::Ui,p:&Palette,st:&mut State,label:&str,points:&[(u8,String,Vec<(Uuid,String)>)],height:f32,index:usize) {
     let count:usize=points.iter().map(|(_,_,items)|items.len()).sum();
-    egui::Frame::new().fill(p.field).stroke(egui::Stroke::new(1.0,p.muted_dim.gamma_multiply(0.4))).inner_margin(6).show(ui,|ui| {
+    egui::Frame::new().fill(p.field).corner_radius(10).stroke(egui::Stroke::new(1.0,p.violet_light.gamma_multiply(0.45))).inner_margin(7).show(ui,|ui| {
         ui.set_width(ui.available_width());
-        ui.label(RichText::new(format!("{label} · {count}")).size(12.0).color(p.violet_pale));
-        egui::ScrollArea::vertical().id_salt(("twilight-slot-list",index)).max_height((height-27.0).max(26.0)).min_scrolled_height((height-27.0).max(26.0)).show(ui,|ui| {
+        ui.add(egui::Label::new(RichText::new(format!("{label} · {count}")).size(12.0).color(p.violet_pale)).truncate()).on_hover_text(label);
+        egui::ScrollArea::vertical().id_salt(("twilight-slot-list",index)).max_height((height-32.0).max(12.0)).min_scrolled_height((height-32.0).max(12.0)).show(ui,|ui| {
             if !st.show_empty && count==0 {ui.small(RichText::new("Nothing attached here").color(p.muted_dim));}
             for (point,name,items) in points {
                 if items.is_empty() && !st.show_empty {continue;}
