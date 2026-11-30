@@ -4,7 +4,7 @@ use super::appearance::items;
 use egui::{RichText,Vec2};
 use uuid::Uuid;
 #[derive(Clone,Default)]
-struct State {twilight_view:aurora_render::preview::View,selected_item:Option<Uuid>}
+struct State {twilight_view:aurora_render::preview::View,selected_item:Option<Uuid>,show_empty:bool}
 #[derive(Clone,Default)]
 struct Data {used:usize,blocked:bool,hidden:bool,groups:Vec<Vec<(u8,String,Vec<(Uuid,String)>)>>}
 const DATA:&str="twilight-equipment-data";
@@ -59,6 +59,7 @@ fn draw_inner(ui:&mut egui::Ui,p:&Palette,data:&Data,st:&mut State)->bool {
         ui.label(RichText::new(format!("Attachments: {used} / 38 · {free} free")).color(if used>=38 {p.warn} else {p.ink}));
         if ui.button("Outfits and layers").clicked() {outfits=true;}
         if ui.button("Reset view").clicked() {st.twilight_view.reset_camera();}
+        ui.checkbox(&mut st.show_empty,"Show empty points");
     });
     ui.small("Drag to rotate · Scroll to zoom · 38 attachments shared with HUDs");
     if data.hidden {ui.small("Item names are hidden by your current RLVa restrictions.");}
@@ -95,7 +96,9 @@ fn card(ui:&mut egui::Ui,p:&Palette,st:&mut State,label:&str,points:&[(u8,String
         ui.set_width(ui.available_width());
         ui.label(RichText::new(format!("{label} · {count}")).size(12.0).color(p.violet_pale));
         egui::ScrollArea::vertical().id_salt(("twilight-slot-list",index)).max_height((height-27.0).max(26.0)).min_scrolled_height((height-27.0).max(26.0)).show(ui,|ui| {
+            if !st.show_empty && count==0 {ui.small(RichText::new("Nothing attached here").color(p.muted_dim));}
             for (point,name,items) in points {
+                if items.is_empty() && !st.show_empty {continue;}
                 ui.push_id(point,|ui| {
                     if items.is_empty() {ui.small(RichText::new(format!("{name} · Empty")).color(p.muted_dim));}
                     else {

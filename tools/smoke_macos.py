@@ -14,8 +14,9 @@ binary = root / "dist/Twilight Viewer.app/Contents/MacOS/twilight-viewer"
 out = root / "test-output"
 out.mkdir(exist_ok=True)
 scenarios = [
-    ("workspace", {"TWILIGHT_DEMO_CONTROLS":"workspace"}, "725,735,745,755,765,820", b"twilight-workspace tab=Some(0)"),
+    ("workspace", {"TWILIGHT_DEMO_CONTROLS":"workspace"}, "725,735,745,755,765,820,840,865", b"twilight-workspace tab=Some(0)"),
     ("main-menu", {"TWILIGHT_DEMO_CONTROLS":"main-menu"},760,b"twilight-main-menu open=true pointer_free=true"),
+    ("quick-prefs", {"TWILIGHT_DEMO_CONTROLS":"quick-prefs"},760,b"twilight-quick-prefs open=true"),
     ("settings", {"TWILIGHT_DEMO_CONTROLS":"settings"},760,b"twilight-settings page=maps open=true"),
     ("favorites", {"TWILIGHT_DEMO_CONTROLS": "map", "AURORA_DEMO_MAP": "1,legacy", "TWILIGHT_FAVORITES_CHECK": "1"}, 760, b"twilight-favorites pins="),
     ("movement", {"TWILIGHT_DEMO_CONTROLS": "movement"}, 760,
@@ -88,6 +89,8 @@ for mode, extra, frames, expected in scenarios:
     if mode=="workspace":
         for tab in range(5):
             if f"twilight-workspace tab=Some({tab})".encode() not in result.stdout: raise SystemExit(f"Workspace tab {tab} did not open")
+        if b"twilight-inventory detached=true open=true" not in result.stdout: raise SystemExit("Detached inventory closed instead of staying available for rezzing")
+        if b"twilight-inventory combined=true open=true" not in result.stdout: raise SystemExit("Inventory did not rejoin the appearance screen")
         if b"twilight-appearance preview=true" not in result.stdout: raise SystemExit("Appearance did not produce a real 3D avatar model")
         for path in captures: check_scene(path)
     if mode=="mist":

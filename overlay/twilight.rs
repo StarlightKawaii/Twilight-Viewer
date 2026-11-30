@@ -111,6 +111,17 @@ impl App {
                 eprintln!("twilight-settings page=maps open={}",self.panels.settings);
             }
         }
+        if self.demo && world && std::env::var_os("TWILIGHT_OFFLINE_TEST").is_some() {
+            if std::env::var("TWILIGHT_DEMO_CONTROLS").as_deref()==Ok("workspace") {
+                if self.frame_count==830 {ui::twilight_screen::set_detached(&self.egui_ctx,true);}
+                if self.frame_count==840 {eprintln!("twilight-inventory detached={} open={}",ui::twilight_screen::detached(&self.egui_ctx),self.panels.inventory);}
+                if self.frame_count==850 {ui::twilight_screen::set_detached(&self.egui_ctx,false);self.panels.inventory=true;}
+                if self.frame_count==860 {eprintln!("twilight-inventory combined={} open={}",!ui::twilight_screen::detached(&self.egui_ctx) && self.twilight_input.workspace==Some(0),self.panels.inventory);}
+            }
+            if self.frame_count==750 && std::env::var("TWILIGHT_DEMO_CONTROLS").as_deref()==Ok("quick-prefs") {
+                eprintln!("twilight-quick-prefs open={} environment_locked={}",self.twilight_input.quick_prefs,self.world.eep.rlva_locked);
+            }
+        }
         // Deliberate offline actions for the Mac smoke captures. Never run
         // on a grid and never read or change the human's saved preferences.
         if self.demo && world && self.frame_count >= 720 && !self.twilight_input.demo_action_done {
@@ -126,6 +137,7 @@ impl App {
                     self.on_input(key.clone(),true); self.on_input(key,false);
                 },
                 Ok("main-menu") => { self.twilight_escape_pointer(); },
+                Ok("quick-prefs") => {self.twilight_input.quick_prefs=true;},
                 Ok("settings") => { self.panels.settings=true; self.options_ui.open(ui::options::Page::Maps,0); },
                 Ok("workspace") => { self.twilight_select_screen(Some(0)); },
                 Ok("bulk") => {

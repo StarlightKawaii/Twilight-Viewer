@@ -59,8 +59,11 @@ impl TwilightPrims {
             for (i,face) in mesh.faces.iter().enumerate() {
                 let Some(look)=prim.appearance.get(i).or_else(||prim.appearance.first()) else {continue;};
                 if look.textures[0]==IMG_INVISIBLE || look.material.color[3]<0.004 {continue;}
-                let vertices=face.positions.iter().enumerate().map(|(i,pos)|Vertex::new(transform.transform_point3(Vec3::from_array(*pos)).to_array(),(normal*Vec3::from_array(face.normals[i])).normalize_or(Vec3::Z).to_array(),[face.uvs[i][0],1.0-face.uvs[i][1]])).collect::<Vec<_>>().into();
-                parts.push(Part{diagnostic:false,vertices,indices:face.indices.iter().map(|i|u32::from(*i)).collect::<Vec<_>>().into(),textures:look.textures.map(|id|textures.get(&id).cloned()),material:look.material,skin:None});
+                let vertices=face.positions.iter().enumerate().map(|(i,pos)|Vertex::new(transform.transform_point3(Vec3::from_array(*pos)).to_array(),(normal*Vec3::from_array(face.normals[i])).normalize_or(Vec3::Z).to_array(),face.uvs[i])).collect::<Vec<_>>().into();
+                let maps=look.textures.map(|id|textures.get(&id).cloned());
+                let blend=look.material.color[3]<1.0 || maps[0].as_ref().is_some_and(|image|image.rgba.iter().skip(3).step_by(4).any(|a|*a!=0 && *a!=255));
+                let material=Material{alpha_mode:if look.alpha_explicit {look.material.alpha_mode} else if blend {1} else {2},..look.material};
+                parts.push(Part{diagnostic:false,vertices,indices:face.indices.iter().map(|i|u32::from(*i)).collect::<Vec<_>>().into(),textures:maps,material,skin:None});
             }
         }
         parts
