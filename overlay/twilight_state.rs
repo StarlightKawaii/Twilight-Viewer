@@ -10,12 +10,28 @@ pub(crate) struct TwilightInput {
     pub(crate) chat_requested: bool,
     pub(crate) pointer_menu: bool,
     pub(crate) pointer_unlocked: bool,
+    ui_paused: bool,
+    pub(crate) main_menu: bool,
+    pub(crate) settings_from_menu: bool,
+    pub(crate) workspace: Option<u8>,
+    pub(crate) outfits_open: bool,
+    pub(crate) quick_prefs: bool,
+    pub(crate) quick_dirty: bool,
+    pub(crate) demo_chat_paused: bool,
     pub(crate) layout_placed: bool,
     pub(crate) return_from_build: bool,
     pub(crate) demo_action_done: bool,
 }
 
 impl TwilightInput {
+    /// A menu owns the pointer only until the last menu/window closes.
+    /// Return true on a transition so movement is stopped just once.
+    pub(crate) fn follow_ui(&mut self, active: bool) -> bool {
+        if active == self.ui_paused { return false; }
+        self.ui_paused = active;
+        if !active { self.pointer_unlocked = false; }
+        true
+    }
     /// Returns a transition only: holding a modifier must not spam the grid.
     pub(crate) fn hold_run(&mut self, held: bool, allowed: bool) -> Option<bool> {
         let next = held && allowed;
@@ -51,6 +67,19 @@ impl TwilightInput {
 #[cfg(test)]
 mod tests {
     use super::TwilightInput;
+
+    #[test]
+    fn last_window_close_resumes_look_but_plain_escape_stays_free() {
+        let mut input = TwilightInput::default();
+        input.pointer_unlocked = true;
+        assert!(!input.follow_ui(false));
+        assert!(input.pointer_unlocked);
+        assert!(input.follow_ui(true));
+        assert!(!input.follow_ui(true)); // second window still open
+        assert!(input.follow_ui(false));
+        assert!(!input.pointer_unlocked);
+        assert!(!input.follow_ui(false));
+    }
 
     #[test]
     fn waits_for_focus_and_never_recaptures_after_escape() {

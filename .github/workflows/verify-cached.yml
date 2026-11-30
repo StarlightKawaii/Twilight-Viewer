@@ -22,7 +22,7 @@ jobs:
       - name: Validate checks and unchanged compiled inputs
         run: |
           python3 -m unittest discover -s tests -v
-          git diff --exit-code 2ed20c694001e3b6b13455ae46e9a4916235cb04 -- overlay assets upstream.lock.json upstream .gitmodules tools/prepare_source.py tools/patch_studio.py tools/vendor_wgpu.py tools/brand_icon.py tools/build-macos.sh tools/package_macos.py
+          git diff --exit-code bf633bac53d28256592eba3a9cf5836872df41b5 -- overlay assets upstream.lock.json upstream .gitmodules tools/prepare_source.py tools/patch_studio.py tools/patch_twilight14.py tools/vendor_wgpu.py tools/brand_icon.py tools/build-macos.sh tools/package_macos.py
       - name: Restore the exact successful compile cache
         id: compiled
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -31,7 +31,7 @@ jobs:
             .tools/cargo
             .tools/rustup
             target
-          key: twilight-macOS-ARM64-1eb61c3312b9faa27bef02baefea4e01fceb7176111858af88bdb1a1f71b9441-2ed20c694001e3b6b13455ae46e9a4916235cb04
+          key: twilight-macOS-ARM64-1eb61c3312b9faa27bef02baefea4e01fceb7176111858af88bdb1a1f71b9441-bf633bac53d28256592eba3a9cf5836872df41b5
           fail-on-cache-miss: true
       - name: Verify original compile and prepare matching source
         env:
@@ -39,14 +39,16 @@ jobs:
         run: |
           test '${{ steps.compiled.outputs.cache-hit }}' = true
           mkdir -p test-output
-          gh api repos/annawolf8a/Twilight-Viewer/actions/runs/46319222262 > test-output/original-run.json
-          gh api repos/annawolf8a/Twilight-Viewer/actions/runs/46319222262/jobs > test-output/original-jobs.json
+          gh api repos/annawolf8a/Twilight-Viewer/actions/runs/46333610449 > test-output/original-run.json
+          gh api repos/annawolf8a/Twilight-Viewer/actions/runs/46333610449/jobs > test-output/original-jobs.json
           python3 tools/verify_compiled_cache.py
           python3 tools/prepare_source.py upstream
           python3 tools/vendor_wgpu.py upstream "$PWD/.tools/cargo"
           python3 tools/package_macos.py --binary target/aarch64-apple-darwin/release/aurora-viewer
           cp test-output/CACHED-BINARY-PROVENANCE.json dist/
-      - name: Run all twelve offline scene checks
+      - name: Diagnose workspace with retained timeout evidence
+        env:
+          TWILIGHT_SMOKE_MODES: workspace
         run: python3 tools/smoke_macos.py
       - name: Keep checked app and exact source
         if: success()

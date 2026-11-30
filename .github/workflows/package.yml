@@ -25,7 +25,7 @@ jobs:
       - name: Retrieve verified binary and exact upstream source
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_RUN: ${{ inputs.source_run || '46311835626' }}
+          SOURCE_RUN: ${{ inputs.source_run || '46322027110' }}
         run: |
           mkdir -p .build/incoming .build/source
           gh run view "$SOURCE_RUN" --json conclusion,headSha > .build/source-run.json
@@ -43,6 +43,7 @@ jobs:
           cp 'dist/Twilight Viewer.app/Contents/Resources/binary-provenance.json' dist/BINARY-PROVENANCE.json
           python3 -c 'from pathlib import Path; p=Path("dist/Twilight Viewer.app/Contents/Resources/upstream-notices"); assert list(p.rglob("LICENSE-Inter.txt")); assert list(p.rglob("LICENSE-TYCHO2.md")); print("Font, artwork and source notices are included")'
           cp .build/source-run.json dist/VERIFIED-BINARY.json
+          cp .build/incoming/CACHED-BINARY-PROVENANCE.json dist/
           cd dist
           shasum -a 256 *.zip *-source.tar.gz > SHA256SUMS.txt
       - name: Keep test app, exact source and checksums
@@ -55,4 +56,5 @@ jobs:
             dist/SHA256SUMS.txt
             dist/VERIFIED-BINARY.json
             dist/BINARY-PROVENANCE.json
+            dist/CACHED-BINARY-PROVENANCE.json
           retention-days: 14
