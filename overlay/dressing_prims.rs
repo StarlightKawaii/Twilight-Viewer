@@ -10,12 +10,11 @@ struct TwilightPrim {
 pub(crate) struct TwilightPrims {
     prims:Vec<TwilightPrim>,
     textures:HashMap<Uuid,crate::scene::textures::PreviewSource>,
-    pose:(Vec<Quat>,Vec<Vec3>),
     pub(crate) key:u64,
 }
 impl TwilightPrims {
     pub(crate) fn capture(world:&World,scene:&Scene)->Self {
-        let mut out=Self{prims:Vec::new(),textures:HashMap::new(),pose:facing_front(scene.preview_pose(&world.agent_id),world.avatar_lib.rig.names.get("mPelvis").copied()),key:0};
+        let mut out=Self{prims:Vec::new(),textures:HashMap::new(),key:0};
         let Some(root)=world.objects.index_of_uuid(&world.agent_id) else {return out;};
         let mut stack=vec![(root,0)];let mut seen=HashSet::new();let mut hash=std::collections::hash_map::DefaultHasher::new();
         while let Some((index,depth))=stack.pop() {
@@ -31,7 +30,7 @@ impl TwilightPrims {
             let volume=object.visual_volume().clone();
             format!("{volume:?}").hash(&mut hash);object.full_id.hash(&mut hash);
             for v in rigid.local.to_cols_array().into_iter().chain(rigid.point.to_array()).chain(rigid.rotation.to_array()) {v.to_bits().hash(&mut hash);}
-            let appearance:Vec<_>=(0..8).map(|face|Face::capture(world,scene,object,face,root)).collect();
+            let appearance:Vec<_>=(0..32).map(|face|Face::capture(world,scene,object,face,root)).collect();
             for face in &appearance {
                 face.hash(&mut hash);face.hash_look(&mut hash);
                 for id in face.textures {if !id.is_nil() {let source=scene.textures.preview_source(&id);source.image_revision().hash(&mut hash);out.textures.insert(id,source);}}
@@ -41,12 +40,7 @@ impl TwilightPrims {
         }
         out.key=hash.finish();out
     }
-    pub(crate) fn prepare(self,lib:&AvatarLibrary,values:&[u8])->Vec<Part> {
-        let weights=lib.shape_params.weights_with(values,&BTreeMap::new());
-        let mut shape=lib.shape_params.shape_weights(weights,&lib.rig);
-        for (pos,delta) in shape.local_pos.iter_mut().zip(&self.pose.1) {*pos+=*delta;}
-        let rotation=if self.pose.0.len()==lib.rig.len() {&self.pose.0} else {&lib.rig.local_rot};
-        let joints=lib.rig.world_with(rotation,Vec3::ZERO,&shape.local_pos,&shape.scale);
+    pub(crate) fn prepare(self,lib:&AvatarLibrary,joints:&[Mat4])->Vec<Part> {
         let textures:HashMap<_,_>=self.textures.into_iter().filter_map(|(id,source)|source.image(id).map(|image|(id,image))).collect();
         let mut parts=Vec::new();
         for prim in self.prims {
@@ -54,7 +48,7 @@ impl TwilightPrims {
                 let Some(image)=prim.sculpt.and_then(|source|source.image(sculpt.texture)) else {continue;};
                 aurora_prim::sculpt::generate_sculpt(&prim.volume,3.0,image.size[0],image.size[1],4,&image.rgba)
             } else {aurora_prim::generate_volume(&prim.volume,3.0)};
-            let transform=prim.rigid.transform(&joints,lib.pelvis);
+            let transform=prim.rigid.transform(joints,lib.pelvis);
             let normal=glam::Mat3::from_mat4(transform).inverse().transpose();
             for (i,face) in mesh.faces.iter().enumerate() {
                 let Some(look)=prim.appearance.get(i).or_else(||prim.appearance.first()) else {continue;};
@@ -67,5 +61,20 @@ impl TwilightPrims {
             }
         }
         parts
+    }
+}
+
+// Match Snapshot::model exactly: one frozen pose and the worn meshes' joint
+// overrides. A small mesh body must not leave prims on a default-sized rig.
+impl Snapshot {
+    pub(crate) fn twilight_joint_world(&self,lib:&AvatarLibrary,values:&[u8])->Vec<Mat4> {
+        let weights=lib.shape_params.weights_with(values,&BTreeMap::new());
+        let mut shape=lib.shape_params.shape_weights(weights,&lib.rig);
+        let mut overrides=crate::scene::joint_overrides::JointOverrides::new(&lib.rig);
+        for mesh in &self.meshes {if let Some(skin)=&mesh.skin {overrides.add(&lib.rig,mesh.asset,skin);}}
+        overrides.apply(&lib.rig,&mut shape.local_pos,&mut shape.scale);
+        for (pos,delta) in shape.local_pos.iter_mut().zip(&self.pose.1) {*pos+=*delta;}
+        let rotation=if self.pose.0.len()==lib.rig.len() {&self.pose.0} else {&lib.rig.local_rot};
+        lib.rig.world_with(rotation,Vec3::ZERO,&shape.local_pos,&shape.scale)
     }
 }

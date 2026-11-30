@@ -23,6 +23,7 @@ impl Dressing {
             self.epoch+=1;self.key=None;self.snapshot=None;
             ctx.data_mut(|d|d.remove::<Arc<Model>>(egui::Id::unique(MODEL)));
         }
+        if active && !self.active {self.checked=Instant::now()-Duration::from_secs(2);}
         self.active=active;
         while let Ok((epoch,key,snapshot,model))=self.rx.try_recv() {
             self.pending=false;
@@ -46,8 +47,11 @@ impl Dressing {
         scene.jobs.run(move || {
             let snapshot=Arc::new(input.prepare(previous));
             let base=snapshot.model(&lib,&values,&Default::default(),0,0.0);
-            let mut parts=base.parts.clone();parts.extend(prims.prepare(&lib,&values));
-            let model=Arc::new(Model{parts,center:base.center,radius:base.radius});
+            let joints=snapshot.twilight_joint_world(&lib,&values);
+            let mut parts=base.parts.clone();parts.extend(prims.prepare(&lib,&joints));
+            let joint=|name:&str|lib.rig.names.get(name).and_then(|i|joints.get(*i)).map(|m|m.w_axis.z);
+            let height=joint("mHead").zip(joint("mFootLeft")).map(|(head,foot)|(head-foot).abs()+0.18).unwrap_or(1.8);
+            let model=Arc::new(Model{parts,center:base.center,radius:(height*0.55).clamp(0.12,4.0)});
             let _=tx.send((epoch,key,snapshot,model));ctx.request_repaint();
         });
     }
