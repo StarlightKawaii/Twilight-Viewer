@@ -17,8 +17,17 @@ performance are still being tested.
 
 ## Downloads
 
-Check the [Releases page](https://github.com/annawolf8a/Twilight-Viewer/releases)
-for posted development builds.
+Choose the ZIP for your computer:
+
+| Computer | Download |
+| --- | --- |
+| Mac (Apple Silicon) | [Download Mac ZIP — dev.15](https://github.com/annawolf8a/Twilight-Viewer/releases/download/v0.1.4-dev.15/Twilight-Viewer-0.1.4-dev.15-macos-arm64.zip) |
+| Windows (64-bit x64) | [Download Windows ZIP — dev.16](https://github.com/annawolf8a/Twilight-Viewer/releases/download/v0.1.4-dev.16/Twilight-Viewer-0.1.4-dev.16-windows-x64.zip) |
+
+Extract the ZIP before opening the viewer. These are development test builds.
+Windows launch and graphics testing is still pending.
+
+[All releases, matching source and checksums](https://github.com/annawolf8a/Twilight-Viewer/releases).
 
 ## About the project
 
