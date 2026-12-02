@@ -1,10 +1,11 @@
 # Twilight Viewer
 
-A Second Life viewer focused on photography, building and comfortable everyday
-use, with a soft fae-inspired interface.
+An MMO-inspired Second Life viewer with a soft fae style for exploring,
+socialising, photography and creating.
 
-Twilight Viewer is currently in development for Apple Silicon Macs. Features
-and in-world performance are still being tested.
+Twilight Viewer is currently in development for Apple Silicon Macs and Windows
+x64 PCs. The Windows version is an early test build. Features and in-world
+performance are still being tested.
 
 ## Features
 
