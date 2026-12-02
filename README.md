@@ -1,7 +1,8 @@
 # Twilight Viewer
 
 An MMO-inspired Second Life viewer with a soft fae style for exploring,
-socialising, photography and creating.
+socialising, photography and creating. Built to follow Second Life's Terms of
+Service, Third-Party Viewer Policy and Community Standards.
 
 Twilight Viewer is currently in development for Apple Silicon Macs and Windows
 x64 PCs. The Windows version is an early test build. Features and in-world
@@ -30,9 +31,12 @@ cannot prevent every driver or operating-system freeze. Hardware testing is ongo
 
 ## Second Life rules and privacy
 
-Twilight's changes are designed to respect the [Second Life terms](https://lindenlab.com/legal/second-life-terms-and-conditions),
+Twilight is built to follow the [Second Life terms](https://lindenlab.com/legal/second-life-terms-and-conditions),
 [Third-Party Viewer Policy](https://secondlife.com/corporate/third-party-viewers)
 and [Community Standards](https://lindenlab.com/legal/community-standards).
+**Manual policy checks: 11/11 passed**, as reported by the tester on December 2,
+2026. These checks covered content permissions, privacy and shared-world behavior.
+
 The reviewed protections include:
 
 - **Creator rights:** Object exports keep component-by-component ownership and creator checks, including large prims. Copy, modify and transfer permissions remain in use.
@@ -44,7 +48,7 @@ The reviewed protections include:
 - **User-controlled reports:** GPU asset reports open for review; the user decides whether to send them.
 - **Source and credits:** Release downloads include matching build source and bundled licence notices.
 
-Full compliance review and in-world testing are still in progress. See the
+Full code and distribution compliance review remains in progress. See the
 [privacy notice](docs/PRIVACY.md) for data handling and optional services.
 This remains a private development project; no public support service is offered.
 
@@ -61,12 +65,6 @@ Extract the ZIP before opening the viewer. These are development test builds.
 Windows launch and graphics testing is still pending.
 
 [All releases, matching source and checksums](https://github.com/annawolf8a/Twilight-Viewer/releases).
-
-## Second Life rules testing
-
-Use the [manual Second Life rules checklist](docs/MAC-TEST-CHECKLIST.md) for
-checks that need a live login or another resident's observations. It covers
-permissions, privacy and shared-world behavior, with an expected result for each test.
 
 ## About the project
 
