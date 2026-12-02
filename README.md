@@ -62,10 +62,11 @@ Windows launch and graphics testing is still pending.
 
 [All releases, matching source and checksums](https://github.com/annawolf8a/Twilight-Viewer/releases).
 
-## Mac testing
+## Second Life rules testing
 
-Use the [Mac test checklist](docs/MAC-TEST-CHECKLIST.md) to record startup,
-camera, HUD transparency, permissions, rezzing and performance results.
+Use the [manual Second Life rules checklist](docs/MAC-TEST-CHECKLIST.md) for
+checks that need a live login or another resident's observations. It covers
+permissions, privacy and shared-world behavior, with an expected result for each test.
 
 ## About the project
 
