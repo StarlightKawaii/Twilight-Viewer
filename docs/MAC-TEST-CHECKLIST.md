@@ -4,6 +4,11 @@ For the current **Apple Silicon Mac build: 0.1.4-dev.15** (build 0.1.4.19).
 Check one section at a time. Tick a box only when the expected result happens.
 Leave unavailable tests unticked and write why.
 
+**Automatic check — December 2, 2026:** The command-line version check passed.
+An isolated offline launch reported macOS audio/window-service errors and timed
+out before a screenshot. Visual and audio checks remain unconfirmed. The
+checklist below records the manual checks still needed.
+
 **Your test record:** Date: ___ · macOS version: ___ · Viewer version: ___
 
 ## 1. Start and graphics limits
