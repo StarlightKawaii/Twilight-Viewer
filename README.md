@@ -25,8 +25,8 @@ performance are still being tested.
 - **Lighter defaults:** Twilight Visual Effects starts off to avoid extra rendering work. Fae mist keeps its separate default-on setting.
 - **Safe recovery:** A graphics-device error switches to conservative settings and retains an advanced-mode lock. Repeated failures stop the recovery loop.
 
-These safeguards aim to reduce graphics overload, crashes and stalls. Hardware
-and driver testing is ongoing; every freeze cannot be prevented.
+These safeguards aim to reduce graphics overload, crashes and stalls. They
+cannot prevent every driver or operating-system freeze. Hardware testing is ongoing.
 
 ## Second Life rules and privacy
 
