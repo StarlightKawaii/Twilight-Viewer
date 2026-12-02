@@ -50,7 +50,7 @@ The reviewed protections include:
 
 Full code and distribution compliance review remains in progress. See the
 [privacy notice](docs/PRIVACY.md) for data handling and optional services.
-This remains a private development project; no public support service is offered.
+No dedicated public support service is offered for these development previews.
 
 ## Downloads
 
@@ -62,9 +62,29 @@ Choose the ZIP for your computer:
 | Windows (64-bit x64) | [Download Windows ZIP — dev.16](https://github.com/annawolf8a/Twilight-Viewer/releases/download/v0.1.4-dev.16/Twilight-Viewer-0.1.4-dev.16-windows-x64.zip) |
 
 Extract the ZIP before opening the viewer. These are development test builds.
-Windows launch and graphics testing is still pending.
+The Windows graphics-limit warning is being investigated; broader compatibility
+and performance testing is ongoing.
 
 [All releases, matching source and checksums](https://github.com/annawolf8a/Twilight-Viewer/releases).
+
+## System requirements
+
+These are provisional hardware targets; validated minimums are still being tested.
+
+| Platform | Minimum test target | Recommended |
+| --- | --- | --- |
+| Mac | Apple Silicon, macOS 13+, 16 GB unified memory | 32 GB unified memory or more |
+| Windows | x64 Windows 10/11, 16 GB RAM, Vulkan GPU with 4 GB VRAM | Windows 11, 32 GB RAM, 8 GB VRAM or more |
+
+There is no maximum hardware requirement. Allow about 25 GB free for the app
+and default cache. See the [full requirements](docs/SYSTEM-REQUIREMENTS.md).
+
+## Opening an unsigned build
+
+The Mac package is locally signed but not Developer ID-signed or notarized.
+The Windows package is unsigned. Read the [download and launch instructions](docs/RUNNING.md)
+for checksum checks and the normal operating-system prompts. Keep OS security
+protections enabled. Verification checks do not make a development build risk-free.
 
 ## About the project
 

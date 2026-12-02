@@ -1,26 +1,42 @@
-# Twilight Viewer development privacy notice
+# Twilight Viewer privacy notice
 
-Twilight is a modified Aurora-based viewer. It is a private development build,
-not a released or approved viewer. Its repository is private; access uses your
-GitHub account. A Second Life account is not needed to inspect the source.
+Twilight is an independent development viewer based on Aurora Viewer. This
+notice covers the current Mac and Windows development packages.
+
+## Login and account information
 
 The viewer sends normal login, simulator, asset and required viewer-statistics
-traffic to Second Life. Passwords are sent only through the selected grid's
-normal login service. Optional saved passwords use a separate Twilight entry
-in the macOS keychain. Settings, cache and logs use Twilight's own folders.
+traffic to the selected Second Life service. Linden Lab login requests use
+HTTPS and block redirects to outside hosts.
 
-Voice, web pages, parcel media, search, maps and links may contact the services
-you choose to use. Their existing permission prompts remain. Do not assume
-that the viewer contacts only Linden Lab when those features are enabled.
+Optional remembered login data uses separate Twilight entries in **macOS
+Keychain** or **Windows Credential Manager**. When the operating-system store
+is unavailable, the credential code has no fallback plaintext password file.
+Settings, cache and logs use Twilight's own local folders.
 
-Twilight adds no analytics server, remote AI service or automatic crash upload.
-Its added camera and building controls run locally. It preserves the viewer
-statistics required by Linden Lab. Automatic Aurora release checks are disabled
-in this fork so an upstream build cannot replace it.
+## Optional services
 
-Chat history can contain private conversations. Do not upload logs without
-reviewing them. Bug reports and screenshots are shared only when you choose to
-share them. The repository is currently private; no public support service is
-offered for this development build.
+Voice, parcel media, web pages, search, maps and links can contact the services
+you enable or choose to visit. Those services can receive network information
+such as your IP address. Their own privacy policies also apply. The existing
+permission prompts and controls remain relevant.
 
-This notice must be rechecked against the finished build before distribution.
+Twilight's added camera and rendering controls run locally. The Twilight
+changes add no analytics server, remote AI service or automatic crash-upload
+service. Required Second Life viewer statistics remain enabled. Automatic
+upstream Aurora release checks are disabled in this fork.
+
+## Logs and reports
+
+Local chat history and logs can contain private conversations, account names
+and technical details. Review and redact them before sharing. Screenshots,
+bug reports and asset reports are shared when you choose to submit them.
+Opening an asset report lets you review its contents before sending.
+
+## Support and scope
+
+Bug reports can be raised through the project's GitHub Issues page. No dedicated
+public support service or response-time guarantee is offered for these previews.
+
+This notice is reviewed as the viewer changes. It does not replace the privacy
+policies of Linden Lab or optional external services.

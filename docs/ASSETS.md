@@ -1,29 +1,18 @@
-# Twilight visual assets
+# Visual assets and credits
 
-The login forest and crescent/aperture icon in assets/ were created for this
-project at the user's request with image generation. They identify Twilight,
-not Aurora or any other viewer. No existing viewer logo is used as this
-project's mark. The original source artwork is preserved; Mac packaging only
-scales its icon representation to the platform's required size.
+Twilight's forest login artwork, crescent/aperture icon, moon-and-willow trim,
+curved button artwork and ornamental frames were generated for this project.
+The source artwork is retained in the source distribution. Platform icon
+conversion changes the file representation rather than creating a new logo.
 
-The static login image is embedded in the executable and is never fetched
-from an external image service. It is used on the login/loading background,
-not as an overlay on the user's photographs or the live world.
+Images are embedded locally; opening the viewer does not call an image-generation
+service. The loading mist is a local shader effect. Texture tinting and scaling
+preserve the intended proportions of the artwork and controls.
 
-The upstream repository's statements about its own art policy describe the
-upstream project. This derivative includes the Twilight artwork described here.
+Twilight uses its own branding. Source and downloaded packages retain the
+upstream component, font, artwork and data notices. Those notices and the main
+licence remain the reference for their respective components.
 
-The moon/willow header trim (`twilight-moon-trim.png`) was also generated for
-Twilight at the user's request. It is embedded locally and shared by the new
-workspace, Main Menu and settings controls. No viewer or game logo was used
-as the Twilight mark. The rez effect is procedural shader code, not a downloaded
-or upstream-branded loading texture. The four-screen concept board shown in
-chat is design reference and is not a screenshot or a texture pasted over the
-working interface.
-
-The curved button background (`twilight-fae-button.png`) and silver willow
-window border (`twilight-fae-frame.png`) were generated for Twilight at the
-user's request. Native labels remain separate from those images. Transparent
-frame centers leave the real page controls visible. Rendering keeps button
-end caps, corner ornaments and the central gem at their proper proportions;
-only plain sections extend to fit. Logos keep their original aspect ratio.
+The built-in creator LUT pack list is empty in Twilight while fork-distribution
+grants are being clarified. Their pack binaries are excluded from release source
+archives. This does not remove the original authors' credits from inherited source.

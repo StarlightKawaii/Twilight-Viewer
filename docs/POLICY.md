@@ -1,63 +1,38 @@
-# Development policy and release status
+# Second Life policy and release status
 
-Policy reviewed: 2026-11-29.
+Twilight is built to follow the [Second Life terms](https://lindenlab.com/legal/second-life-terms-and-conditions),
+[Third-Party Viewer Policy](https://secondlife.com/corporate/third-party-viewers)
+and [Community Standards](https://lindenlab.com/legal/community-standards).
 
-Reference: https://secondlife.com/corporate/third-party-viewers
+The tester reported **11/11 manual viewer-policy checks passed** on December 2,
+2026. These covered content permissions, privacy and shared-world behavior.
+The tested platform/build was not separately recorded with that confirmation.
+Full code and distribution compliance review remains in progress. This project
+does not claim Linden Lab approval or certification.
 
-Twilight is not certified, approved, listed or fully audited. A successful
-compile does not establish compliance. Directory listing is a separate
-self-certification process, not an independent compliance test.
+## Design protections
 
-## Rules for the implementation
+- Twilight uses its own viewer name and version.
+- Object exports retain component ownership and creator checks. Protected
+  asset identifiers remain subject to the existing access checks.
+- TLS checks and terms-acceptance paths remain in use. Required Second Life
+  viewer statistics retain their normal reporting paths.
+- Mist, private avatar previews and quality relief change local rendering;
+  they do not change other residents' object metadata or shared physics.
+- Optional RLVa support is retained. Relevant restrictions remain in use.
+- Local acoustic-material hints are saved in local settings and do not change
+  object names, descriptions or simulator data.
+- Creator LUT packs with unclear fork-redistribution grants are omitted from
+  Twilight's built-in pack list. Original notices remain with the source.
 
-- Use a distinct viewer channel and version, including at login and in About.
-- Keep the official permissions and privacy checks. Never add a copy/export
-  bypass, reveal protected assets or alter creator/owner metadata.
-- Preserve required viewer statistics and accurate platform information.
-- Use ordinary simulator movement and standard camera behavior. New controls
-  must not increase movement speed, bypass parcel access or change physics.
-- Do not store Twilight-only data in shared world assets, names or messages.
-- Keep TLS checking, account security, existing terms acceptance and consent.
-- Keep upstream code and dependency licenses and identify all modifications.
-- Do not distribute assets whose license grants are unclear for a fork.
+## Downloads and responsibilities
 
-## Before a release
+The releases include matching build source, licences and known-limit notices.
+Installation is chosen by the user. The Mac and Windows packages retain the
+signing limitations explained in the [running guide](RUNNING.md).
 
-The complete patched source and notices must accompany the exact binary, or
-otherwise be made available as the applicable licenses require. Publish the
-disclosures, privacy notice, support status and known limits before installation.
-Use Twilight's own name and icon. Arrange signing/notarization separately; never
-turn off Gatekeeper or certificate checking as a packaging step.
+All residents remain responsible for how they use the viewer. Bug reports are
+reviewed and submitted by the user. The [privacy notice](PRIVACY.md) describes
+local storage, normal grid traffic and optional services.
 
-Offline checks come first. Only the human signs into a grid and tests real
-movement, building permissions, teleports, inventory, media and voice. Record
-the results before calling a build ready for regular use.
-
-
-## Local acoustic materials
-
-Acoustic material hints (Off, Glass, Stone, Metal, Wood) are stored only in
-Twilight's local settings, keyed by prim UUID. Choosing one sends no simulator
-command, changes no object metadata, adds no script and publishes no setting to
-other viewers. Every unmarked prim is nonreflective for this effect. Unmarked
-surfaces still stop sound rays; a reflector behind one is not exposed. Terrain
-and water add no reverberation. The existing sound-delivery, mute, parcel and
-permission rules remain in use. Voice, music and media are outside this room
-reflection effect. This is a limited local acoustic approximation, not Linden
-Lab approval of this viewer or a full multi-bounce acoustic simulation.
-
-## 0.1.4 interface and appearance changes
-
-The new menus, native-page workspace, read-only avatar preview and loading mist
-change local presentation. They do not add a grid protocol, export option or
-permissions shortcut. Environment choices keep the existing local EEP path and
-RLVa locks. Attachment counts use the normal shared SL limit, and wear/rez
-operations keep their original checks. Existing RLVa support is retained.
-
-The current [Third-Party Viewer Policy](https://secondlife.com/corporate/third-party-viewers)
-was reviewed again for these changes. This is an implementation review, not
-Linden Lab approval or a certification of every upstream feature. The policy
-requires normal permission/privacy protections, a distinct viewer identity,
-and restrictions on changes to shared world behavior. Private personal builds
-and distribution have different disclosure duties; keep the included notices
-and privacy information with any distribution.
+This software is not provided or supported by Linden Lab, the makers of Second Life.

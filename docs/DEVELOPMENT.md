@@ -1,48 +1,33 @@
-# Current development state
+# Source and contributions
 
-This is a private development project, not a released viewer.
+Twilight Viewer is a development project based on Aurora Viewer. The combined
+viewer and Twilight changes are distributed under GPL-3.0-or-later, with the
+original component licences and credits retained.
 
-- Main has the initial first-person/build/photo controls and a native Apple
-  Silicon Mac build workflow. Its first full compile and offline build/photo
-  smoke tests passed in run 46295620458.
-- Version 0.1.1-dev.1 includes original Twilight login/icon art,
-  separate inventory name searches by default, visible Favourites with selected
-  folders, the existing local asset preview exposed as Asset Workspace, and a
-  new paced bulk .lsl inventory importer. Its native compile and all seven
-  offline launch/capture checks passed in run 46299180579.
-- The bulk importer accepts multiple local files or a folder, reads UTF-8,
-  creates new inventory entries without replacing originals, shows failures,
-  cancels remaining work, and stops on an unconfirmed timeout. It does not run
-  scripts in the world. The human must validate real grid imports.
-- Soft, transparent fae mist replaces the technological rez effect. It uses
-  the existing loading state, a temporary blended draw pass and a local shader.
-  Its strength/off controls and reduced-motion gate never alter object assets.
-  Native Metal captures cover loading, fully loaded and disabled states.
-- Inventory-object previews are constrained by the asset data the viewer may
-  legitimately access before rezzing. Local mesh/material/texture previews are
-  available through the upstream local import system.
+## Source for a downloaded build
 
-Live-grid behavior and full policy compliance remain unverified. A successful
-compile alone does not settle either. Review POLICY.md before distribution.
+Each [release](https://github.com/annawolf8a/Twilight-Viewer/releases) includes an
+explicitly named **Twilight-Viewer-<version>-source.tar.gz** archive. Use that
+archive for the complete patched source corresponding to its binary download.
+The automatically generated GitHub source ZIP follows the tag's repository
+snapshot and is not the complete prepared build-source archive.
 
-## Verified offline build
+The main branch currently contains an earlier implementation snapshot than the
+latest packaged downloads. Updating that branch to the release source is part
+of publication preparation. Do not assume a checkout reproduces the latest ZIP.
 
-- Source commit: d5dedb6acfcdeb60b3a49fd032cf89625a661f4e.
-- Run: https://github.com/annawolf8a/Twilight-Viewer/actions/runs/46299180579
-- Apple Silicon release compile, app metadata and ad-hoc signature checks passed.
-- Two input-state tests and the local script scanner test passed.
-- Native captures passed for building, photography, bulk script UI, local mesh
-  workspace, loading mist, finished textures, and disabled mist.
-- The loading test exercised 400 scene objects and confirmed mist reached
-  loading faces; the disabled test confirmed zero mist faces.
-- These tests do not sign into SL, create grid inventory, validate every
-  upstream feature, or establish performance on the user's specific Mac.
-- The agent could verify the captures were produced, but local retrieval of
-  the image archive was blocked, so it has not visually inspected them.
+## Building and changes
 
-The packaging follow-up passed in run 46301958302. It adds individual
-upstream font/art/code notices to the app and records the tested binary input
-hash before re-signing the app bundle. Its source/overlay digest, app metadata,
-ad-hoc signature and temporary-file exclusion checks passed. The final
-180,537,610-byte artifact is 15326506354. No viewer code was recompiled or
-changed during this packaging step.
+Use the toolchain pinned by the selected source archive and its included build
+scripts. Mac builds require Apple developer command-line tools and an Apple
+Silicon host. The Windows cross-build uses the project's Windows Rust target
+and LLVM-MinGW tools. Compiler and dependency downloads are separate from the
+end-user app requirements.
+
+Keep native permission checks, TLS validation, viewer identity and required
+viewer statistics intact. Preserve source/asset notices when modifying or
+redistributing the code. Review the [policy notes](POLICY.md) before distributing
+a modified viewer.
+
+For ordinary installation, use the [running guide](RUNNING.md); no compiler is
+needed to open a downloaded package.
