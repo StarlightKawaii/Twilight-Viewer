@@ -57,6 +57,11 @@ Keep Microsoft Defender and SmartScreen enabled. If antivirus identifies a
 specific threat or quarantines a file, stop and report the detection name;
 do not disable protection or add a broad exclusion.
 
+Microsoft explains how download reputation affects warnings in its
+[SmartScreen guide](https://learn.microsoft.com/en-us/windows/security/operating-system-security/virus-and-threat-protection/microsoft-defender-smartscreen/).
+An unrecognized-app warning alone does not show that malware was found.
+It also does not show that a file is safe.
+
 ## What has been checked
 
 - The published Mac and Windows ZIP checksums match the uploaded files.
@@ -66,7 +71,8 @@ do not disable protection or add a broad exclusion.
 - Offline checks passed, and the tester reported 11 manual viewer-policy checks passed.
 
 These checks support transparency and download integrity. They do not certify
-that the app is risk-free. Full security, compatibility and performance testing
+that the app is risk-free, and no independent antivirus or security-audit result
+is being claimed. Full security, compatibility and performance testing
 remain in progress. The reported Windows graphics-limit issue is still open.
 
 Read the [privacy notice](PRIVACY.md) and [system requirements](SYSTEM-REQUIREMENTS.md)

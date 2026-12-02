@@ -79,12 +79,22 @@ These are provisional hardware targets; validated minimums are still being teste
 There is no maximum hardware requirement. Allow about 25 GB free for the app
 and default cache. See the [full requirements](docs/SYSTEM-REQUIREMENTS.md).
 
-## Opening an unsigned build
+## Download safety and unsigned builds
+
+Twilight includes safeguards for login details, content permissions and graphics
+load. Release files come with matching source, licence notices and SHA-256
+checksums so you can check your download against the published copy.
+
+- Download from this repository's releases and check the ZIP checksum.
+- Saved login secrets use the system's secure credential store when enabled.
+- Logs and asset reports stay under your control; review them before sharing.
 
 The Mac package is locally signed but not Developer ID-signed or notarized.
 The Windows package is unsigned. Read the [download and launch instructions](docs/RUNNING.md)
 for checksum checks and the normal operating-system prompts. Keep OS security
-protections enabled. Verification checks do not make a development build risk-free.
+protections enabled. An unsigned-app warning is not a malware verdict. It is also
+not proof that an app is safe. These previews have not had an independent
+security audit, and the checks above do not make them risk-free.
 
 ## About the project
 
