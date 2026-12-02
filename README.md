@@ -62,6 +62,11 @@ Windows launch and graphics testing is still pending.
 
 [All releases, matching source and checksums](https://github.com/annawolf8a/Twilight-Viewer/releases).
 
+## Mac testing
+
+Use the [Mac test checklist](docs/MAC-TEST-CHECKLIST.md) to record startup,
+camera, HUD transparency, permissions, rezzing and performance results.
+
 ## About the project
 
 Twilight Viewer is based on [Aurora Viewer](https://github.com/Aurora-Viewer/Aurora-Viewer).
