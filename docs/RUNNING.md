@@ -15,13 +15,13 @@ package has no publisher certificate. These conditions can cause OS warnings.
 On Mac, Terminal can show the ZIP's checksum:
 
 ~~~sh
-shasum -a 256 Twilight-Viewer-0.1.4-dev.17-macos-arm64.zip
+shasum -a 256 Twilight-Viewer-0.1.4-dev.18-macos-arm64.zip
 ~~~
 
 On Windows, PowerShell can show it:
 
 ~~~powershell
-Get-FileHash -Algorithm SHA256 .\Twilight-Viewer-0.1.4-dev.17-windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\Twilight-Viewer-0.1.4-dev.18-windows-x64.zip
 ~~~
 
 A matching checksum shows that the file matches the published package. It is

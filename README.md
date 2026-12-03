@@ -81,11 +81,11 @@ Choose the ZIP for your computer:
 
 | Computer | Download |
 | --- | --- |
-| Mac (Apple Silicon) | [Download Mac ZIP — dev.17](https://github.com/annawolf8a/Twilight-Viewer/releases/download/v0.1.4-dev.17/Twilight-Viewer-0.1.4-dev.17-macos-arm64.zip) |
-| Windows (64-bit x64) | [Download Windows ZIP — dev.17](https://github.com/annawolf8a/Twilight-Viewer/releases/download/v0.1.4-dev.17/Twilight-Viewer-0.1.4-dev.17-windows-x64.zip) |
+| Mac (Apple Silicon) | [Download Mac ZIP — dev.18](https://github.com/annawolf8a/Twilight-Viewer/releases/download/v0.1.4-dev.18/Twilight-Viewer-0.1.4-dev.18-macos-arm64.zip) |
+| Windows (64-bit x64) | [Download Windows ZIP — dev.18](https://github.com/annawolf8a/Twilight-Viewer/releases/download/v0.1.4-dev.18/Twilight-Viewer-0.1.4-dev.18-windows-x64.zip) |
 
 Extract the ZIP before opening the viewer. These are development test builds.
-Before login, dev.17 reads the active GPU and system memory. It uses the
+Before login, Twilight reads the active GPU and system memory. It uses the
 readings to choose a starting preset and limit settings to what the device
 supports. On a new profile this is automatic. If you upgraded, open
 **Preferences → Graphics → Recommended for this computer** to replace the old preset.
