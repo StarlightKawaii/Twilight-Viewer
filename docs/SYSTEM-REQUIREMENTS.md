@@ -46,8 +46,13 @@ There is no published maximum CPU, RAM or GPU size. A more powerful computer
 can be used. Individual graphics modes still depend on the active GPU's features,
 memory and recovery state. The requirements do not promise a fixed frame rate.
 
-## Current Windows issue
+## Graphics recommendations
 
-A tester reported graphics-limit notices that did not match the visible options.
-The detected GPU, memory values and effective settings are being investigated.
-This remains an open development-release issue.
+Dev.17 keeps the GPU's recommended preset instead of applying one computer's
+exported settings profile. Dedicated VRAM and shared system memory have different
+budgets. Supported sample counts and texture dimensions also bound the applied
+settings. GPU fault recovery and invalid-asset protections remain in use.
+
+After upgrading an existing profile, choose **Apply Recommended** in Graphics to
+replace old recommendation values. The corrected source and offline checks do
+not replace testing on the actual computer.

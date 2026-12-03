@@ -15,13 +15,13 @@ package has no publisher certificate. These conditions can cause OS warnings.
 On Mac, Terminal can show the ZIP's checksum:
 
 ~~~sh
-shasum -a 256 Twilight-Viewer-0.1.4-dev.15-macos-arm64.zip
+shasum -a 256 Twilight-Viewer-0.1.4-dev.17-macos-arm64.zip
 ~~~
 
 On Windows, PowerShell can show it:
 
 ~~~powershell
-Get-FileHash -Algorithm SHA256 .\Twilight-Viewer-0.1.4-dev.16-windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\Twilight-Viewer-0.1.4-dev.17-windows-x64.zip
 ~~~
 
 A matching checksum shows that the file matches the published package. It is
@@ -73,7 +73,10 @@ It also does not show that a file is safe.
 These checks support transparency and download integrity. They do not certify
 that the app is risk-free, and no independent antivirus or security-audit result
 is being claimed. Full security, compatibility and performance testing
-remain in progress. The reported Windows graphics-limit issue is still open.
+remain in progress. Dev.17 corrects the reference-profile override and broad
+graphics ceilings. On an existing profile, choose **Apply Recommended** in
+Graphics to update values left by the old recommendation. Manual choices are
+preserved until you choose a new recommendation or change them yourself.
 
 Read the [privacy notice](PRIVACY.md) and [system requirements](SYSTEM-REQUIREMENTS.md)
 before signing in. You choose when to share logs, screenshots or reports.

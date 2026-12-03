@@ -8,8 +8,34 @@ mod state;
 pub(super) use state::TwilightInput;
 
 impl App {
+    pub(super) fn twilight_lateral_keys_strafe(&self) -> bool {
+        TwilightInput::lateral_keys_strafe(self.settings.twilight_mmo_interface,
+            self.camera.mouselook(), self.shift, self.settings.arrows_strafe)
+    }
+
+    pub(super) fn twilight_smoothed_eyes(&mut self, eyes: Option<Vec3>, dt: f32, follow: bool) -> Option<Vec3> {
+        if self.settings.twilight_mmo_interface && self.camera.mouselook() && self.vr_camera.is_none() && follow {
+            self.twilight_input.eyes.update(eyes.map(|p| p.to_array()), dt, self.world.agent.is_sitting()).map(Vec3::from_array)
+        } else {
+            self.twilight_input.eyes.reset();
+            eyes
+        }
+    }
+
     /// Runs after the current session's events, before pointer capture.
     pub(super) fn twilight_frame(&mut self) {
+        if !self.camera.mouselook() || !self.settings.twilight_mmo_interface || self.vr_camera.is_some() {
+            self.twilight_input.eyes.reset();
+        }
+        // These tools/dialogs consume button-up before the world handler.
+        // Cancel its pending press so closing them cannot leave capture stuck.
+        self.twilight_input.cancel_right_menu(
+            (!self.focused && !self.demo) || !self.in_world() || !self.camera.mouselook()
+                || !self.settings.twilight_mmo_interface || self.exit_prompt.open
+                || self.options_ui.capture.is_some() || self.avatar_studio.active
+                || self.studio_transition.busy() || self.hud_drag.is_some()
+                || self.twilight_input.main_menu
+        );
         self.twilight_workspace_frame();
         if self.settings.twilight_mmo_interface {
             self.chat_ui.twilight_mmo = true;
@@ -25,7 +51,7 @@ impl App {
                     egui::pos2(work.left() + 8.0, (work.bottom() - 320.0).max(work.top())),
                     egui::vec2(560.0, 310.0));
             }
-            if self.context_menu.is_none() && !self.clicks.waiting() {
+            if !self.twilight_input.context_pointer_busy(self.context_menu.is_some(), self.clicks.waiting()) {
                 self.twilight_input.pointer_menu = false;
             }
             // Closing with a window's X follows the same path as Escape.
@@ -288,7 +314,7 @@ impl App {
     }
 
     fn twilight_ui_active(&self) -> bool {
-            self.twilight_input.main_menu || self.twilight_input.quick_prefs || self.build.open || self.panels.chat || self.panels.inventory || self.panels.world_map || self.panels.settings || self.panels.snapshot
+            self.twilight_input.main_menu || self.twilight_input.quick_prefs || self.twilight_input.workspace.is_some() || self.build.open || self.panels.chat || self.panels.inventory || self.panels.world_map || self.panels.settings || self.panels.snapshot
             || self.panels.people || self.panels.places || self.panels.search || self.panels.appearance
             || self.panels.gestures || self.panels.texture_library || self.panels.voice_controls
             || self.panels.about || self.panels.grid_status
@@ -403,7 +429,7 @@ impl App {
 
 
 impl App {
-    pub(super) fn show_twilight_pace(&mut self, ctx: &egui::Context, p: &crate::theme::Palette) {
+    pub(super) fn show_twilight_overlays(&mut self, ctx: &egui::Context, p: &crate::theme::Palette) {
         if !self.in_world() || !self.settings.twilight_mmo_interface { return; }
         self.show_twilight_main_menu(ctx, p);
         self.show_twilight_quick_prefs(ctx, p);
@@ -411,26 +437,6 @@ impl App {
         if self.demo && self.frame_count == 750 {
             eprintln!("twilight-skin name={} bars={} inventory={}", self.skin.name, self.settings.classic_bars, self.settings.classic_inventory);
         }
-        if self.twilight_input.workspace.is_some() || self.twilight_input.main_menu || self.panels.settings || self.panels.snapshot {return;}
-        let work = ui::layout::work_area(ctx);
-        let mut changed = false;
-        egui::Area::new(egui::Id::unique("twilight-pace"))
-            .fixed_pos(egui::pos2((work.right() - 310.0).max(work.left()), work.bottom() - 33.0))
-            .show(ctx, |ui| {
-                egui::Frame::NONE.fill(p.bar).inner_margin(egui::Margin::symmetric(7, 4)).show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(aurora_i18n::tr!("twilight-pace"));
-                        egui::ComboBox::from_id_salt("twilight-pace-choice")
-                            .selected_text(aurora_i18n::text(if self.settings.twilight_small_steps { "twilight-small-steps" } else { "twilight-normal-walk" }))
-                            .show_ui(ui, |ui| {
-                                changed |= ui.selectable_value(&mut self.settings.twilight_small_steps, true, aurora_i18n::tr!("twilight-small-steps")).changed();
-                                changed |= ui.selectable_value(&mut self.settings.twilight_small_steps, false, aurora_i18n::tr!("twilight-normal-walk")).changed();
-                            });
-                        ui.small(format!("{:.1} m/s", self.world.agent.velocity.truncate().length()));
-                    });
-                }).response.on_hover_text(aurora_i18n::tr!("twilight-pace-help"));
-            });
-        if changed && !self.demo { self.settings.save(); }
     }
 }
 

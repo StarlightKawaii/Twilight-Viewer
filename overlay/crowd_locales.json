@@ -1,0 +1,38 @@
+{
+  "en": {
+    "twilight-auto-graphics": "Auto Graphics — aim for at least 30 FPS",
+    "twilight-auto-graphics-help": "Prioritize scene visibility. Reduce the heavier scene or avatar texture load first, starting with its heaviest items. Reduce complex mesh detail later. Freeze mist only at very low FPS. Aim for at least 30 FPS and restore quality gradually.",
+    "twilight-club-mode": "Club mode — mist avatars",
+    "twilight-club-mode-help": "Draw simple dancing mist figures instead of detailed avatars and their textures. Your own avatar stays visible. Other viewers are unchanged.",
+    "twilight-club-friends": "Keep friends fully visible",
+    "twilight-club-freeze": "Freeze mist figures at very low FPS",
+    "twilight-club-frozen": "Mist figures are held while FPS recovers.",
+    "twilight-cache-age": "Remove textures unused for days",
+    "twilight-cache-age-help": "Remove only old downloaded texture cache groups in the background. Keep recently used textures and anything read during this session. 0 disables age cleanup. This saves space; deleted textures must download again.",
+    "twilight-cache-days": " days"
+  },
+  "fr": {
+    "twilight-auto-graphics": "Graphismes auto — viser au moins 30 FPS",
+    "twilight-auto-graphics-help": "Privilégier la visibilité. Réduire d’abord les textures les plus lourdes du groupe scène ou avatars le plus coûteux, puis les maillages complexes. Figer la brume seulement si les FPS sont très bas. Viser au moins 30 FPS et restaurer progressivement la qualité.",
+    "twilight-club-mode": "Mode club — avatars de brume",
+    "twilight-club-mode-help": "Afficher des silhouettes de brume animées plutôt que les avatars détaillés et leurs textures. Votre avatar reste visible. Aucun changement pour les autres visionneuses.",
+    "twilight-club-friends": "Garder les amis entièrement visibles",
+    "twilight-club-freeze": "Figer la brume si les FPS sont très bas",
+    "twilight-club-frozen": "Les silhouettes sont figées pendant la récupération des FPS.",
+    "twilight-cache-age": "Supprimer les textures inutilisées depuis des jours",
+    "twilight-cache-age-help": "Supprimer en arrière-plan uniquement les groupes de textures téléchargées anciens. Garder les textures récentes et celles lues pendant cette session. 0 désactive ce nettoyage. Les textures supprimées devront être téléchargées à nouveau.",
+    "twilight-cache-days": " jours"
+  },
+  "ja": {
+    "twilight-auto-graphics": "自動グラフィックス — 30 FPS以上を目標",
+    "twilight-auto-graphics-help": "景色の見やすさを優先します。シーンとアバターで負荷が重い側の大きなテクスチャから減らし、その後に複雑なメッシュの細部を下げます。霧の停止はFPSが非常に低い時だけです。30 FPS以上を目標に、回復時は画質を徐々に戻します。",
+    "twilight-club-mode": "クラブモード — 霧のアバター",
+    "twilight-club-mode-help": "詳細なアバターとテクスチャの代わりに、踊る簡単な霧の姿を表示します。自分のアバターは表示したままです。他のビューアには影響しません。",
+    "twilight-club-friends": "友達は通常どおり表示",
+    "twilight-club-freeze": "FPSが非常に低い時は霧の姿を停止",
+    "twilight-club-frozen": "FPSが回復するまで霧の姿を停止しています。",
+    "twilight-cache-age": "未使用のテクスチャを削除する日数",
+    "twilight-cache-age-help": "古いダウンロード済みテクスチャのキャッシュだけをバックグラウンドで削除します。最近使用したものと、このセッションで読み込んだものは保持します。0で無効です。削除したテクスチャは再ダウンロードが必要です。",
+    "twilight-cache-days": " 日"
+  }
+}

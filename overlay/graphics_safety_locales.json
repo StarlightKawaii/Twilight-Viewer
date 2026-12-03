@@ -1,0 +1,20 @@
+{
+ "en": {
+  "twilight-hardware-limits":"Graphics safety limits are active. High-memory modes are limited for this device, including presets and photo quality boosts.",
+  "twilight-graphics-limited-title":"Graphics choice limited",
+  "twilight-graphics-adjusted-body":"Some graphics values were reduced to fit the detected GPU and its memory limits. A lower value does not always turn an effect off.",
+  "twilight-mode-blocked":"This mode is blocked by the device's graphics safety limits."
+ },
+ "fr": {
+  "twilight-hardware-limits":"Les limites de sécurité graphiques sont actives. Les modes gourmands en mémoire, les préréglages et les améliorations photo sont limités pour cet appareil.",
+  "twilight-graphics-limited-title":"Choix graphique limité",
+  "twilight-graphics-adjusted-body":"Certaines valeurs graphiques ont été réduites selon le GPU détecté et ses limites de mémoire. Une valeur réduite ne désactive pas toujours l'effet.",
+  "twilight-mode-blocked":"Ce mode est bloqué par les limites de sécurité graphiques de cet appareil."
+ },
+ "ja": {
+  "twilight-hardware-limits":"グラフィックスの安全制限が有効です。この機器では、プリセットや写真画質の向上を含むメモリ使用量の多いモードが制限されます。",
+  "twilight-graphics-limited-title":"グラフィックス設定を制限しました",
+  "twilight-graphics-adjusted-body":"検出されたGPUとメモリの上限に合わせて、一部の設定値を下げました。値を下げても、効果全体がオフになるとは限りません。",
+  "twilight-mode-blocked":"このモードは機器のグラフィックス安全制限により使用できません。"
+ }
+}

@@ -47,6 +47,10 @@ pub(crate) fn scan(paths: Vec<PathBuf>, cancelled: impl Fn() -> bool) -> Scan {
 }
 
 fn is_script(path: &Path) -> bool {
+    // AppleDouble files on external drives carry metadata, not LSL source.
+    if path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("._")) {
+        return false;
+    }
     path.extension().is_some_and(|ext| ext.to_string_lossy().eq_ignore_ascii_case("lsl"))
 }
 
@@ -77,8 +81,12 @@ mod tests {
         std::fs::write(root.join("a/test.lsl"), "\u{feff}default {}").expect("fixture");
         std::fs::write(root.join("b/test.LSL"), "default {}").expect("fixture");
         std::fs::write(root.join("a/skip.png"), "not a script").expect("fixture");
+        let sidecar = root.join("a/._metadata.lsl");
+        std::fs::write(&sidecar, "metadata is not source").expect("fixture");
         let found = scan(vec![root.clone()], || false);
         assert_eq!(found.paths.len(), 2);
+        assert!(read_source(&sidecar).is_err());
+        assert!(scan(vec![sidecar], || false).paths.is_empty());
         assert_eq!(read_source(&root.join("a/test.lsl")).expect("UTF-8").1, "default {}");
         let cancelled = scan(vec![root.clone()], || true);
         assert!(cancelled.paths.is_empty());

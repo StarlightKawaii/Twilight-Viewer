@@ -2,6 +2,7 @@ import importlib.util
 from pathlib import Path
 import struct
 import unittest
+from unittest import mock
 import tempfile
 import zlib
 
@@ -16,6 +17,24 @@ def load(name):
 
 
 class SourcePreparationTests(unittest.TestCase):
+    def test_patch_digest_ignores_mac_metadata_but_checks_source(self):
+        mod = load("prepare_source")
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for name in ("overlay", "assets", "tools"):
+                (root / name).mkdir()
+            source = root / "overlay" / "pointer.rs"
+            source.write_text("original")
+            with mock.patch.object(mod, "ROOT", root), mock.patch.object(
+                mod, "__file__", str(root / "tools" / "prepare_source.py")
+            ):
+                original = mod.patch_digest()
+                for name in ("overlay", "assets"):
+                    (root / name / "._metadata").write_bytes(b"macOS metadata")
+                self.assertEqual(mod.patch_digest(), original)
+                source.write_text("changed")
+                self.assertNotEqual(mod.patch_digest(), original)
+
     def test_changed_upstream_anchor_is_refused(self):
         mod = load("prepare_source")
         with self.assertRaises(ValueError):

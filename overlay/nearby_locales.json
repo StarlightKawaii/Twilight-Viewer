@@ -1,0 +1,5 @@
+{
+  "en": {"twilight-nearby-range": "Range: { $distance } m"},
+  "fr": {"twilight-nearby-range": "Portée : { $distance } m"},
+  "ja": {"twilight-nearby-range": "範囲：{ $distance } m"}
+}

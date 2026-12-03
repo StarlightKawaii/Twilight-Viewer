@@ -21,6 +21,11 @@ def digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def locale_files(source: Path) -> list[Path]:
+    return sorted(path for path in (source / "crates/aurora-i18n/locales").glob("*.ftl")
+                  if path.is_file() and not path.name.startswith("._"))
+
+
 def once(text: str, before: str, after: str, path: str) -> str:
     count = text.count(before)
     if count != 1:
@@ -49,7 +54,8 @@ def prepare(source: Path, verify_git: bool = True) -> dict[str, str]:
     changes: dict[str, bytes] = {}
 
     def read(path: str) -> str:
-        return changes.get(path, (source / path).read_bytes()).decode("utf-8-sig")
+        data = changes[path] if path in changes else (source / path).read_bytes()
+        return data.decode("utf-8-sig")
 
     def write(path: str, text: str) -> None:
         changes[path] = text.encode("utf-8")
@@ -446,8 +452,9 @@ def prepare(source: Path, verify_git: bool = True) -> dict[str, str]:
     if '"org", "Twilight", "TwilightViewer"' not in read(settings):
         raise ValueError("Twilight settings directory was not isolated")
 
+    write("crates/aurora-i18n/build.rs", (ROOT / "overlay/locales_build.rs").read_text())
     locales = json.loads((ROOT / "overlay/locales.json").read_text())
-    for path in sorted((source / "crates/aurora-i18n/locales").glob("*.ftl")):
+    for path in locale_files(source):
         rel = path.relative_to(source).as_posix()
         original = read(rel)
         # The upstream team badge is attribution, not this fork's identity.
@@ -470,7 +477,55 @@ def prepare(source: Path, verify_git: bool = True) -> dict[str, str]:
     overrides=apply_twilight14(ROOT,read,write,edit)
     from patch_hud_pointer import apply as apply_hud_pointer
     apply_hud_pointer(ROOT,read,write,edit)
-    for path in sorted((source / "crates/aurora-i18n/locales").glob("*.ftl")):
+    from patch_preferences import apply as apply_preferences
+    apply_preferences(ROOT,read,write,edit)
+    from patch_tpv import apply as apply_tpv
+    apply_tpv(ROOT,read,write,edit)
+    from patch_first_person_menu import apply as apply_first_person_menu
+    apply_first_person_menu(ROOT,read,write,edit)
+    from patch_quit_style import apply as apply_quit_style
+    apply_quit_style(ROOT,read,write,edit)
+    from patch_visual_effects import apply as apply_visual_effects
+    apply_visual_effects(ROOT,read,write,edit)
+    from patch_camera_surfaces import apply as apply_camera_surfaces
+    apply_camera_surfaces(ROOT,read,write,edit)
+    from patch_hud_marble_nearby import apply as apply_hud_marble_nearby
+    apply_hud_marble_nearby(ROOT,read,write,edit)
+    from patch_cache_crowd import apply as apply_cache_crowd
+    apply_cache_crowd(ROOT,read,write,edit)
+    from patch_raster_ui import apply as apply_raster_ui
+    apply_raster_ui(ROOT,read,write,edit)
+    from patch_adaptive_detail import apply as apply_adaptive_detail
+    apply_adaptive_detail(ROOT,read,write,edit)
+    from patch_marble_pace import apply as apply_marble_pace
+    apply_marble_pace(ROOT,read,write,edit)
+    from patch_graphics_safety import apply as apply_graphics_safety
+    apply_graphics_safety(ROOT,read,write,edit)
+    from patch_firestorm_alpha import apply as apply_firestorm_alpha
+    apply_firestorm_alpha(ROOT,read,write,edit)
+    from patch_workspace_inventory import apply as apply_workspace
+    from patch_toolbar_world_tags import apply as apply_toolbar
+    from patch_rez_surface import apply as apply_rez
+    apply_workspace(ROOT,read,write,edit)
+    apply_toolbar(ROOT,read,write,edit)
+    apply_rez(ROOT,read,write,edit)
+    from patch_blocked_details import apply as apply_blocked_details
+    apply_blocked_details(ROOT,read,write,edit)
+    from patch_preview_detail_followup import apply as apply_preview_details
+    apply_preview_details(ROOT,read,write,edit)
+    from patch_workflow_controls import apply as apply_workflow
+    apply_workflow(ROOT,read,write,edit)
+    from patch_appearance_presence import apply as apply_presence
+    apply_presence(ROOT,read,write,edit)
+    from patch_shared_ui import apply as apply_shared_ui
+    apply_shared_ui(ROOT,read,write,edit)
+    from patch_first_person_position import apply as apply_first_person_position
+    apply_first_person_position(ROOT,read,write,edit)
+    from patch_windows import apply as apply_windows, icon_bytes, vendor_intel
+    apply_windows(ROOT,read,write,edit)
+    changes['assets/branding/twilight.ico']=icon_bytes(ROOT)
+    changes.update(vendor_intel(ROOT))
+    for path in locale_files(source):
         rel=path.relative_to(source).as_posix()
         write(rel,brand_locale(read(rel),overrides,path.stem=="en"))
     changes["assets/branding/twilight-moon-trim.png"]=(ROOT/"assets/twilight-moon-trim.png").read_bytes()
@@ -503,8 +558,10 @@ def prepare(source: Path, verify_git: bool = True) -> dict[str, str]:
 
 
 def patch_digest() -> str:
-    paths = [ROOT / "upstream.lock.json", *sorted((ROOT / "overlay").rglob("*")), *sorted((ROOT / "assets").rglob("*")), Path(__file__).resolve(), ROOT / "tools/brand_icon.py", ROOT / "tools/vendor_wgpu.py", ROOT / "tools/patch_studio.py", ROOT / "tools/patch_twilight14.py", ROOT / "tools/patch_hud_pointer.py"]
-    return digest(b"".join(p.relative_to(ROOT).as_posix().encode() + b"\0" + p.read_bytes() for p in paths if p.is_file()))
+    paths = [ROOT / "upstream.lock.json", *sorted((ROOT / "overlay").rglob("*")), *sorted((ROOT / "assets").rglob("*")), Path(__file__).resolve(), ROOT / "tools/brand_icon.py", ROOT / "tools/vendor_wgpu.py", ROOT / "tools/patch_studio.py", ROOT / "tools/patch_twilight14.py", ROOT / "tools/patch_hud_pointer.py", ROOT / "tools/patch_preferences.py", ROOT / "tools/patch_tpv.py", ROOT / "tools/patch_first_person_menu.py", ROOT / "tools/patch_quit_style.py", ROOT / "tools/patch_visual_effects.py", ROOT / "tools/patch_camera_surfaces.py", ROOT / "tools/patch_hud_marble_nearby.py", ROOT / "tools/patch_cache_crowd.py", ROOT / "tools/patch_raster_ui.py", ROOT / "tools/patch_adaptive_detail.py", ROOT / "tools/patch_marble_pace.py", ROOT / "tools/patch_graphics_safety.py", ROOT / "tools/patch_firestorm_alpha.py", ROOT / "tools/patch_workspace_inventory.py", ROOT / "tools/patch_toolbar_world_tags.py", ROOT / "tools/patch_rez_surface.py", ROOT / "tools/patch_blocked_details.py", ROOT / "tools/patch_preview_detail_followup.py", ROOT / "tools/patch_workflow_controls.py", ROOT / "tools/patch_appearance_presence.py", ROOT / "tools/patch_shared_ui.py", ROOT / "tools/patch_first_person_position.py", ROOT / "tools/patch_windows.py"]
+    # macOS adds AppleDouble sidecars on drives such as exFAT. They describe
+    # filesystem metadata, not the patch, and can change when files are copied.
+    return digest(b"".join(p.relative_to(ROOT).as_posix().encode() + b"\0" + p.read_bytes() for p in paths if p.is_file() and not p.name.startswith("._")))
 
 
 def main() -> int:

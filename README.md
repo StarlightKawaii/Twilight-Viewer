@@ -73,12 +73,14 @@ Choose the ZIP for your computer:
 
 | Computer | Download |
 | --- | --- |
-| Mac (Apple Silicon) | [Download Mac ZIP — dev.15](https://github.com/annawolf8a/Twilight-Viewer/releases/download/v0.1.4-dev.15/Twilight-Viewer-0.1.4-dev.15-macos-arm64.zip) |
-| Windows (64-bit x64) | [Download Windows ZIP — dev.16](https://github.com/annawolf8a/Twilight-Viewer/releases/download/v0.1.4-dev.16/Twilight-Viewer-0.1.4-dev.16-windows-x64.zip) |
+| Mac (Apple Silicon) | [Download Mac ZIP — dev.17](https://github.com/annawolf8a/Twilight-Viewer/releases/download/v0.1.4-dev.17/Twilight-Viewer-0.1.4-dev.17-macos-arm64.zip) |
+| Windows (64-bit x64) | [Download Windows ZIP — dev.17](https://github.com/annawolf8a/Twilight-Viewer/releases/download/v0.1.4-dev.17/Twilight-Viewer-0.1.4-dev.17-windows-x64.zip) |
 
 Extract the ZIP before opening the viewer. These are development test builds.
-The Windows graphics-limit warning is being investigated; broader compatibility
-and performance testing is ongoing.
+Version dev.17 fixes a reference-profile override and makes graphics ceilings
+scale with detected memory and driver limits. When upgrading from an older build,
+use **Apply Recommended** in Graphics to replace the old recommendation values.
+Broader compatibility and performance testing is ongoing.
 
 [All releases, matching source and checksums](https://github.com/annawolf8a/Twilight-Viewer/releases).
 

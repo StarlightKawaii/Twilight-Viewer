@@ -1,0 +1,35 @@
+{
+  "en": {
+    "twilight-back-avatar-preview": "Back to avatar preview",
+    "twilight-transparent-ui": "Transparent windows and menus",
+    "twilight-transparent-ui-help": "On keeps the interface see-through. Off makes its backgrounds solid. Saved transparency sliders are kept.",
+    "twilight-quick-tags-offset": "Tags Offset",
+    "twilight-quick-tags-offset-help": "Move name tags in 10 cm steps. Zero keeps the normal head position.",
+    "twilight-quick-cursor-color": "Color Under Cursor",
+    "twilight-quick-cursor-unavailable": "This color sampler is not available in Twilight’s renderer yet.",
+    "twilight-quick-full-settings": "Full Settings…",
+    "twilight-quick-mist": "Fae arrival mist"
+  },
+  "fr": {
+    "twilight-back-avatar-preview": "Retour à l’aperçu de l’avatar",
+    "twilight-transparent-ui": "Fenêtres et menus transparents",
+    "twilight-transparent-ui-help": "Activé : interface transparente. Désactivé : fonds opaques. Les valeurs des curseurs sont conservées.",
+    "twilight-quick-tags-offset": "Décalage des étiquettes",
+    "twilight-quick-tags-offset-help": "Déplace les étiquettes par pas de 10 cm. Zéro conserve la position normale au-dessus de la tête.",
+    "twilight-quick-cursor-color": "Couleur sous le pointeur",
+    "twilight-quick-cursor-unavailable": "Cet outil de couleur n’est pas encore disponible dans le moteur de Twilight.",
+    "twilight-quick-full-settings": "Tous les réglages…",
+    "twilight-quick-mist": "Brume féerique à l’arrivée"
+  },
+  "ja": {
+    "twilight-back-avatar-preview": "アバタープレビューに戻る",
+    "twilight-transparent-ui": "ウィンドウとメニューの透明表示",
+    "twilight-transparent-ui-help": "オンで背景が透け、オフで不透明になります。透明度スライダーの設定は保持されます。",
+    "twilight-quick-tags-offset": "名前表示の高さ調整",
+    "twilight-quick-tags-offset-help": "名前表示の高さを10 cmずつ調整します。0は通常の頭の位置です。",
+    "twilight-quick-cursor-color": "カーソル下の色",
+    "twilight-quick-cursor-unavailable": "この色の取得機能はTwilightの描画エンジンではまだ使用できません。",
+    "twilight-quick-full-settings": "すべての設定…",
+    "twilight-quick-mist": "到着時のフェアリーミスト"
+  }
+}

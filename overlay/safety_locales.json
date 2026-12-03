@@ -1,0 +1,41 @@
+{
+  "en": {
+    "twilight-safety-title": "Flagged GPU assets",
+    "twilight-safety-help": "Local safety records for this session. A refusal is not proof of an attack. Copy the details or open Report Abuse to review them before sending.",
+    "twilight-safety-empty": "No assets have been flagged this session.",
+    "twilight-safety-copy": "Copy evidence",
+    "twilight-safety-report": "Review Linden Lab report",
+    "twilight-alert-safety-title": "An asset was blocked for GPU safety",
+    "twilight-alert-safety-body": "A mesh or texture failed a safety check. Open Quick Preferences > Flagged GPU assets for details and reporting options.",
+    "twilight-safety-protected-help": "Protected asset IDs use a hidden tag for this session. Object IDs remain available for reports.",
+    "twilight-safety-kind-texture": "Texture",
+    "twilight-safety-kind-mesh": "Mesh",
+    "twilight-safety-evidence": "Twilight Viewer GPU safety evidence\n    UTC: { $time }\n    Asset type: { $kind }\n    Asset ID: { $asset }\n    Reason: { $reason }\n    Observed region: { $region }\n    Observer position: { $position }\n    Associated object IDs (up to 16): { $objects }\n    A safety refusal does not prove malicious intent or identify a resident as responsible. Low memory and low FPS alone are not recorded as asset attacks."
+  },
+  "fr": {
+    "twilight-safety-title": "Ressources GPU signalées",
+    "twilight-safety-help": "Relevés de sécurité locaux de cette session. Un refus ne prouve pas une attaque. Copiez les détails ou ouvrez le signalement pour le vérifier avant envoi.",
+    "twilight-safety-empty": "Aucune ressource signalée pendant cette session.",
+    "twilight-safety-copy": "Copier les détails",
+    "twilight-safety-report": "Vérifier le rapport Linden Lab",
+    "twilight-alert-safety-title": "Ressource bloquée pour protéger le GPU",
+    "twilight-alert-safety-body": "Un maillage ou une texture a échoué à un contrôle. Consultez Préférences rapides > Ressources GPU signalées.",
+    "twilight-safety-protected-help": "Les identifiants de ressources protégées utilisent un repère masqué pour cette session. Les identifiants des objets restent disponibles pour les signalements.",
+    "twilight-safety-kind-texture": "Texture",
+    "twilight-safety-kind-mesh": "Maillage",
+    "twilight-safety-evidence": "Relevé de sécurité GPU de Twilight Viewer\n    UTC : { $time }\n    Type de ressource : { $kind }\n    Identifiant de ressource : { $asset }\n    Motif : { $reason }\n    Région observée : { $region }\n    Position de l’observateur : { $position }\n    Identifiants des objets associés (16 au maximum) : { $objects }\n    Un refus de sécurité ne prouve pas une intention malveillante ni la responsabilité d’une personne. Le manque de mémoire et un faible FPS ne suffisent pas à signaler une attaque."
+  },
+  "ja": {
+    "twilight-safety-title": "GPUの安全性で検出されたアセット",
+    "twilight-safety-help": "このセッションのローカル安全記録です。拒否は攻撃の証拠ではありません。詳細をコピーするか、送信前に通報内容を確認できます。",
+    "twilight-safety-empty": "このセッションではアセットは検出されていません。",
+    "twilight-safety-copy": "詳細をコピー",
+    "twilight-safety-report": "Linden Labへの通報を確認",
+    "twilight-alert-safety-title": "GPUの安全性のためアセットをブロック",
+    "twilight-alert-safety-body": "メッシュまたはテクスチャが安全確認に失敗しました。クイック設定の検出されたアセットから詳細と通報の選択肢を確認できます。",
+    "twilight-safety-protected-help": "保護されたアセットIDは、このセッション専用の非表示タグになります。通報にはオブジェクトIDを使用できます。",
+    "twilight-safety-kind-texture": "テクスチャ",
+    "twilight-safety-kind-mesh": "メッシュ",
+    "twilight-safety-evidence": "Twilight ViewerのGPU安全記録\n    UTC: { $time }\n    アセットの種類: { $kind }\n    アセットID: { $asset }\n    理由: { $reason }\n    確認した地域: { $region }\n    確認時の位置: { $position }\n    関連オブジェクトID（最大16件）: { $objects }\n    安全確認での拒否は、悪意や特定の住民の責任を示す証拠ではありません。メモリ不足や低いFPSだけでアセットによる攻撃とは記録されません。"
+  }
+}

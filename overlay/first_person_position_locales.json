@@ -1,0 +1,32 @@
+{
+  "en": {
+    "twilight-first-person-position": "First-person camera position",
+    "twilight-first-person-position-help": "Only your view changes. Other people still see your full avatar. These adjustments do not apply in VR or while camera settings are locked.",
+    "twilight-first-person-forward": "Forward / back",
+    "twilight-first-person-forward-help": "Positive moves the camera forward. Negative moves it back. Zero uses your normal eye position. Looking up or down does not change the camera height.",
+    "twilight-first-person-height": "Up / down",
+    "twilight-first-person-height-help": "Positive raises the camera. Negative lowers it. Zero uses your normal eye height. This does not change your avatar’s height.",
+    "twilight-first-person-reset": "Reset camera position",
+    "twilight-first-person-reset-help": "Set both first-person position sliders back to zero. Other camera settings stay as you chose them."
+  },
+  "fr": {
+    "twilight-first-person-position": "Position de la caméra à la première personne",
+    "twilight-first-person-position-help": "Seule votre vue change. Les autres voient toujours votre avatar entier. Ces réglages ne s’appliquent pas en VR ni lorsque la caméra est verrouillée.",
+    "twilight-first-person-forward": "Avant / arrière",
+    "twilight-first-person-forward-help": "Une valeur positive avance la caméra. Une valeur négative la recule. Zéro conserve la position normale des yeux. Regarder vers le haut ou le bas ne change pas sa hauteur.",
+    "twilight-first-person-height": "Haut / bas",
+    "twilight-first-person-height-help": "Une valeur positive relève la caméra. Une valeur négative l’abaisse. Zéro conserve la hauteur normale des yeux. La taille de votre avatar ne change pas.",
+    "twilight-first-person-reset": "Réinitialiser la position de la caméra",
+    "twilight-first-person-reset-help": "Remet les deux curseurs de position à zéro. Les autres réglages de caméra sont conservés."
+  },
+  "ja": {
+    "twilight-first-person-position": "一人称カメラの位置",
+    "twilight-first-person-position-help": "自分の視点だけが変わります。他の人にはアバター全体が見えます。VR中やカメラ設定のロック中は適用されません。",
+    "twilight-first-person-forward": "前 / 後ろ",
+    "twilight-first-person-forward-help": "正の値で前へ、負の値で後ろへ移動します。ゼロで通常の目の位置になります。上下を向いてもカメラの高さは変わりません。",
+    "twilight-first-person-height": "上 / 下",
+    "twilight-first-person-height-help": "正の値で高く、負の値で低くします。ゼロで通常の目の高さになります。アバターの身長は変わりません。",
+    "twilight-first-person-reset": "カメラ位置をリセット",
+    "twilight-first-person-reset-help": "一人称の位置スライダーを両方ゼロに戻します。他のカメラ設定は保持されます。"
+  }
+}

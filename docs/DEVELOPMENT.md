@@ -12,9 +12,10 @@ archive for the complete patched source corresponding to its binary download.
 The automatically generated GitHub source ZIP follows the tag's repository
 snapshot and is not the complete prepared build-source archive.
 
-The main branch currently contains an earlier implementation snapshot than the
-latest packaged downloads. Updating that branch to the release source is part
-of publication preparation. Do not assume a checkout reproduces the latest ZIP.
+The repository contains Twilight's patch recipes and overlays, with the upstream
+revision pinned in `upstream.lock.json`. A Git checkout also needs its upstream
+submodule. The named release source archive already includes the prepared
+viewer source and bundled dependency changes; use it for that exact download.
 
 ## Building and changes
 

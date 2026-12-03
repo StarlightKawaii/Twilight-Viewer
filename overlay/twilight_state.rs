@@ -1,7 +1,14 @@
 //! Pure session state for local controls. No grid, window, asset or account access.
 
+#[path = "first_person_eye.rs"]
+mod first_person_eye;
+
 #[derive(Default)]
 pub(crate) struct TwilightInput {
+    pub(crate) texture_watch: crate::performance_alerts::TextureWatch,
+    pub(crate) fae_alert: Option<(crate::performance_alerts::Kind, std::time::Instant)>,
+    pub(crate) crowd: crate::crowd_policy::CrowdAuto,
+    pub(crate) eyes: first_person_eye::EyeSmoother,
     arrived: bool,
     pub(crate) shift_run: bool,
     pub(crate) hud_pointer_down: bool,
@@ -10,6 +17,8 @@ pub(crate) struct TwilightInput {
     pub(crate) demo_expected_view: Option<(f32, f32)>,
     pub(crate) chat_requested: bool,
     pub(crate) pointer_menu: bool,
+    /// Screen position where a first-person world right press began.
+    pub(crate) right_menu_at: Option<(f32, f32)>,
     pub(crate) pointer_unlocked: bool,
     ui_paused: bool,
     pub(crate) main_menu: bool,
@@ -25,29 +34,62 @@ pub(crate) struct TwilightInput {
 }
 
 impl TwilightInput {
+    pub(crate) fn lateral_keys_strafe(
+        mmo: bool,
+        first_person: bool,
+        shift: bool,
+        legacy_strafe: bool,
+    ) -> bool {
+        if mmo {
+            first_person
+        } else {
+            shift != legacy_strafe
+        }
+    }
+    pub(crate) fn cancel_right_menu(&mut self, blocked: bool) {
+        if blocked {
+            self.right_menu_at = None;
+        }
+    }
+    pub(crate) fn context_pointer_busy(&self, menu_open: bool, pick_pending: bool) -> bool {
+        menu_open || pick_pending || self.right_menu_at.is_some()
+    }
     /// A menu owns the pointer only until the last menu/window closes.
     /// Return true on a transition so movement is stopped just once.
     pub(crate) fn follow_ui(&mut self, active: bool) -> bool {
-        if active == self.ui_paused { return false; }
+        if active == self.ui_paused {
+            return false;
+        }
         self.ui_paused = active;
-        if !active { self.pointer_unlocked = false; }
+        if !active {
+            self.pointer_unlocked = false;
+        }
         true
     }
     /// Returns a transition only: holding a modifier must not spam the grid.
     pub(crate) fn hold_run(&mut self, held: bool, allowed: bool) -> Option<bool> {
         let next = held && allowed;
-        if next == self.shift_run { return None; }
+        if next == self.shift_run {
+            return None;
+        }
         self.shift_run = next;
         Some(next)
     }
 
     /// Discard the cursor warp and one queued sample when capture changes.
     /// This is event based, so low frame rates cannot expire the guard early.
-    pub(crate) fn pointer_transition(&mut self) { self.motion_skip = 2; }
+    pub(crate) fn pointer_transition(&mut self) {
+        self.motion_skip = 2;
+    }
 
     pub(crate) fn accept_pointer_motion(&mut self, captured: bool, free: bool) -> bool {
-        if !captured || free { return false; }
-        if self.motion_skip > 0 { self.motion_skip -= 1; return false; }
+        if !captured || free {
+            return false;
+        }
+        if self.motion_skip > 0 {
+            self.motion_skip -= 1;
+            return false;
+        }
         true
     }
 
@@ -68,6 +110,34 @@ impl TwilightInput {
 #[cfg(test)]
 mod tests {
     use super::TwilightInput;
+
+    #[test]
+    fn mmo_left_and_right_turn_in_third_person_even_while_running() {
+        for shift in [false, true] {
+            for legacy in [false, true] {
+                assert!(!TwilightInput::lateral_keys_strafe(
+                    true, false, shift, legacy
+                ));
+                assert!(TwilightInput::lateral_keys_strafe(
+                    true, true, shift, legacy
+                ));
+            }
+        }
+    }
+
+    #[test]
+    fn legacy_arrow_preferences_and_shift_keep_their_original_routing() {
+        for first in [false, true] {
+            for shift in [false, true] {
+                for legacy in [false, true] {
+                    assert_eq!(
+                        TwilightInput::lateral_keys_strafe(false, first, shift, legacy),
+                        shift != legacy
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn last_window_close_resumes_look_but_plain_escape_stays_free() {
@@ -95,7 +165,12 @@ mod tests {
 
     #[test]
     fn logout_clears_the_previous_sessions_pending_build_return() {
-        let mut input = TwilightInput { arrived: true, return_from_build: true, demo_action_done: true, ..Default::default() };
+        let mut input = TwilightInput {
+            arrived: true,
+            return_from_build: true,
+            demo_action_done: true,
+            ..Default::default()
+        };
         assert!(!input.arrival(false, false));
         assert!(!input.return_from_build);
         assert!(!input.demo_action_done);
@@ -129,5 +204,4 @@ mod tests {
         input.pointer_transition();
         assert!(!input.accept_pointer_motion(true, false));
     }
-
 }

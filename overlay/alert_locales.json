@@ -1,0 +1,32 @@
+{
+  "en": {
+    "twilight-lag-alerts": "Glowing fae lag alerts",
+    "twilight-lag-alerts-help": "Warn about lasting region slowdown, high script time during a slowdown, or texture loading with no progress. A particular script or cause cannot be confirmed.",
+    "twilight-alert-script-title": "Script delay warning",
+    "twilight-alert-script-body": "The region is slowing down and script time is high. HUDs and scripted objects may respond slowly. This does not identify a particular script.",
+    "twilight-alert-server-title": "Server slowdown",
+    "twilight-alert-server-body": "The region is running slowly. Movement and object responses may be delayed even when your viewer FPS is good.",
+    "twilight-alert-texture-title": "Textures are taking a while",
+    "twilight-alert-texture-body": "Several textures are waiting and loading has stopped making progress. Downloads, decoding, or unavailable assets may be involved."
+  },
+  "fr": {
+    "twilight-lag-alerts": "Alertes féeriques lumineuses",
+    "twilight-lag-alerts-help": "Signaler un ralentissement durable de la région, un temps de scripts élevé pendant ce ralentissement, ou des textures sans progrès. Aucun script particulier ni cause certaine ne peut être identifié.",
+    "twilight-alert-script-title": "Scripts ralentis",
+    "twilight-alert-script-body": "La région ralentit et le temps des scripts est élevé. Les HUD et objets scriptés peuvent répondre lentement. Aucun script particulier n’est identifié.",
+    "twilight-alert-server-title": "Serveur ralenti",
+    "twilight-alert-server-body": "La région fonctionne lentement. Les mouvements et réponses des objets peuvent être retardés même si vos FPS sont bons.",
+    "twilight-alert-texture-title": "Chargement des textures lent",
+    "twilight-alert-texture-body": "Plusieurs textures attendent sans progrès. Le téléchargement, le décodage ou des ressources indisponibles peuvent être en cause."
+  },
+  "ja": {
+    "twilight-lag-alerts": "光るフェアリー遅延アラート",
+    "twilight-lag-alerts-help": "継続的なリージョンの低速化、その間のスクリプト時間の増加、またはテクスチャ読み込みの停滞を知らせます。特定のスクリプトや確実な原因は特定できません。",
+    "twilight-alert-script-title": "スクリプト遅延の警告",
+    "twilight-alert-script-body": "リージョンが遅くなり、スクリプト時間も増えています。HUDやオブジェクトの反応が遅れることがあります。特定のスクリプトを示すものではありません。",
+    "twilight-alert-server-title": "サーバーの低速化",
+    "twilight-alert-server-body": "リージョンが低速で動作しています。ビューアのFPSが良くても移動やオブジェクトの反応が遅れることがあります。",
+    "twilight-alert-texture-title": "テクスチャ読み込みの遅延",
+    "twilight-alert-texture-body": "複数のテクスチャが待機し、読み込みが進んでいません。ダウンロード、デコード、または利用できないアセットが関係している可能性があります。"
+  }
+}
