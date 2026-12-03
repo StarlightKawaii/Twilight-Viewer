@@ -63,21 +63,22 @@ pub(super) fn show(
         if !filtered.iter().any(|(id, _)| Some(*id) == st.selected) {
             st.select_tab(Some(filtered[0].0));
         }
-        egui::ScrollArea::horizontal().id_salt("twilight-chat-tabs").show(ui, |ui| {
-            ui.horizontal(|ui| {
-                for (id, unread) in &filtered {
-                    let title = sidebar::tab_title(world, id);
-                    let title = if *unread == 0 { title } else { format!("{title} ({unread})") };
-                    if ui.selectable_label(st.selected == Some(*id), title).clicked() {
-                        st.select_tab(Some(*id));
+        if filtered.len() > 1 {
+            egui::ScrollArea::horizontal().id_salt("twilight-chat-tabs").show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    for (id, unread) in &filtered {
+                        let title = sidebar::tab_title(world, id);
+                        let title = if *unread == 0 { title } else { format!("{title} ({unread})") };
+                        if ui.selectable_label(st.selected == Some(*id), title).clicked() {
+                            st.select_tab(Some(*id));
+                        }
                     }
-                }
+                });
             });
-        });
+        }
     }
     st.contacts = false;
     st.twilight_last_selected = st.selected;
-    ui.separator();
     let height = ui.available_height().max(140.0);
     classic_pane(ui, p, icons, emoji, pics, gestures, world, st, actions, height, own_name);
 }

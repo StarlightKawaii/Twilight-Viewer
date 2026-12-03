@@ -31,6 +31,14 @@ These are development previews; the checks above are not an independent security
 - Graphics options to balance appearance and performance.
 - Chat, voice, maps and the usual Second Life viewer tools.
 
+## Chat in dev.18
+
+Open chat and click the **gear** in the upper-right corner. Choose **Twilight** for the tabbed layout or **Lines (Legacy)** for classic chat. You can change styles during a conversation.
+
+**Fade time** controls how long messages stay in the corner while chat is closed. It starts at 20 seconds. Choose up to 60 seconds, or choose 0 to hide the previews. Direct messages show the sender’s name, and group messages show the group’s name. You can turn off private previews in the same settings.
+
+In Twilight chat, click **…** for conversation tools such as search or calls. Active calls still show their controls.
+
 ## GPU safety and performance
 
 - **Hardware-based limits:** Checks graphics memory and system RAM, then limits costly modes before settings reach the renderer. Saved presets and photo mode use the same checks.
