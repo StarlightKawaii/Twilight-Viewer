@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 import argparse,hashlib,json,shutil,subprocess,tarfile,zipfile
 import prepare_source
-from windows_pe import PE
+from windows_pe import PE,open_pe
 ROOT=Path(__file__).resolve().parents[1]
 SYSTEM_DLLS={n+'.dll' for n in '''advapi32 avrt bcrypt bcryptprimitives cabinet cfgmgr32 clbcatq comctl32 comdlg32 credui crypt32 cryptbase cryptsp d2d1 d3d11 d3d12 dbghelp dbgcore dcomp dhcpcsvc dnsapi dinput8 dsound dwmapi dwrite dxcore dxgi gdi32 gdi32full hid imagehlp imm32 iphlpapi kernel32 kernelbase mmdevapi mpr msimg32 msvcrt ncrypt netapi32 normaliz nsi ntdll ntmarta ole32 oleacc oleaut32 opengl32 powrprof propsys psapi rpcrt4 rstrtmgr sechost secur32 setupapi shell32 shcore shlwapi sspicli ucrtbase urlmon user32 userenv usp10 uxtheme version virtdisk win32u windowscodecs winhttp wininet winmm winscard winspool wintrust winusb wlanapi ws2_32 wsock32 wtsapi32'''.split()}
 SYSTEM_DLLS.add('winspool.drv')
@@ -38,13 +38,15 @@ def source_archive(output,version):
 def main():
     args=argparse.ArgumentParser();args.add_argument('--binary',type=Path,required=True);args.add_argument('--runtime-dir',type=Path,required=True);args.add_argument('--strip-debug-tool',type=Path);options=args.parse_args()
     lock=json.loads((ROOT/'upstream.lock.json').read_text());version=lock['twilight_version'];build=lock['twilight_build']
-    files=prepare_source.prepare(ROOT/'upstream');binary=options.binary.resolve(strict=True);identity=PE(binary.read_bytes()).identity(version,build)
+    files=prepare_source.prepare(ROOT/'upstream');binary=options.binary.resolve(strict=True)
+    with open_pe(binary)as pe:identity=pe.identity(version,build)
     output=ROOT/'dist'/version;folder=output/'Twilight Viewer'
     if folder.exists():raise SystemExit('Windows output folder already exists; nothing overwritten')
     folder.mkdir(parents=True);exe=folder/'twilight-viewer.exe';copy(binary,exe)
     if options.strip_debug_tool:
         subprocess.run([str(options.strip_debug_tool.resolve()),'--strip-debug',str(exe)],check=True)
-        if PE(exe.read_bytes()).identity(version,build)!=identity:raise ValueError('Stripping changed executable identity or imports')
+        with open_pe(exe)as pe:
+            if pe.identity(version,build)!=identity:raise ValueError('Stripping changed executable identity or imports')
     pending=list(identity['imports']);seen=set();runtime={}
     sdk=options.runtime_dir.resolve().parent
     runtime_dirs=[options.runtime_dir,sdk/'x86_64-w64-mingw32/bin']

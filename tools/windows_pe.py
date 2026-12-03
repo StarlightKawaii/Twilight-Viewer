@@ -2,6 +2,15 @@
 from __future__ import annotations
 from pathlib import Path
 import struct
+import mmap
+from contextlib import contextmanager
+
+@contextmanager
+def open_pe(path):
+    """Inspect headers/resources without loading a debug-heavy exe into RAM."""
+    with Path(path).open('rb')as stream:
+        with mmap.mmap(stream.fileno(),0,access=mmap.ACCESS_READ)as data:
+            yield PE(data)
 
 def version_info(data: bytes) -> tuple[bytes,dict[str,str]]:
     """Read the actual VS_VERSION_INFO fields, including aligned child blocks."""
@@ -53,11 +62,14 @@ class PE:
         for i in range(self.section_count):
             p=self.optional+size+40*i
             virtual_size,virtual_address,raw_size,raw_address=self.unpack('<IIII',p+8)
-            self.slice(raw_address,raw_size)
+            self.bounds(raw_address,raw_size)
             self.sections.append((virtual_address,virtual_size,raw_address,raw_size))
 
-    def slice(self, offset: int, size: int) -> bytes:
+    def bounds(self, offset: int, size: int):
         if offset<0 or size<0 or offset+size>len(self.data):raise ValueError('Truncated PE data')
+
+    def slice(self, offset: int, size: int) -> bytes:
+        self.bounds(offset,size)
         return self.data[offset:offset+size]
 
     def unpack(self, fmt: str, offset: int):

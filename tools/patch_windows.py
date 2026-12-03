@@ -74,6 +74,11 @@ def apply(root,read,write,edit):
     p='crates/aurora-viewer/build.rs'
     edit(p,'join("../../assets/branding/aurora.ico")','join("../../assets/branding/twilight.ico")')
     edit(p,'.set("OriginalFilename", "aurora-viewer.exe")','.set("OriginalFilename", "twilight-viewer.exe")')
+    edit(p,'    let mut res = winresource::WindowsResource::new();','''    if std::env::var("TARGET").as_deref() == Ok("x86_64-pc-windows-gnullvm") {
+        windows_gnullvm_resources(&icon, &display, &numeric);
+        return;
+    }
+    let mut res = winresource::WindowsResource::new();''')
     edit(p,'        windows_resources();','        windows_gnullvm_compat();\n        windows_resources();')
     write(p,read(p)+'''
 /// The packaged Windows C-ABI ISPC kernel names the MSVC stack-probe helper.
@@ -95,6 +100,7 @@ fn windows_gnullvm_compat() {
     println!("cargo:rustc-link-arg-bin=aurora-viewer={}", output.display());
 }
 ''')
+    write(p,read(p)+'\n'+(root/'overlay/windows_resources.rs').read_text())
     write('assets/build/windows-ispc-abi.S','''// Twilight Windows x64 C-ABI bridge, GPL-3.0-or-later.
 // LLVM compiler-rt documents the identical x64 MSVC and MinGW stack-probe
 // contracts in lib/builtins/x86_64/chkstk.S (notes r227519).
