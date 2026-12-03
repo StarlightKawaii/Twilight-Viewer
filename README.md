@@ -77,9 +77,10 @@ Choose the ZIP for your computer:
 | Windows (64-bit x64) | [Download Windows ZIP — dev.17](https://github.com/annawolf8a/Twilight-Viewer/releases/download/v0.1.4-dev.17/Twilight-Viewer-0.1.4-dev.17-windows-x64.zip) |
 
 Extract the ZIP before opening the viewer. These are development test builds.
-Version dev.17 fixes a reference-profile override and makes graphics ceilings
-scale with detected memory and driver limits. When upgrading from an older build,
-use **Apply Recommended** in Graphics to replace the old recommendation values.
+Before login, dev.17 reads the active GPU and system memory. It uses the
+readings to choose a starting preset and limit settings to what the device
+supports. On a new profile this is automatic. If you upgraded, open
+**Preferences → Graphics → Recommended for this computer** to replace the old preset.
 Broader compatibility and performance testing is ongoing.
 
 [All releases, matching source and checksums](https://github.com/annawolf8a/Twilight-Viewer/releases).

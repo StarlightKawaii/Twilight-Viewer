@@ -64,7 +64,7 @@ It also does not show that a file is safe.
 
 ## What has been checked
 
-- The published Mac and Windows ZIP checksums match the uploaded files.
+- The release includes SHA-256 checksums for the Mac and Windows ZIPs.
 - Matching source archives and third-party licence notices accompany the builds.
 - The Mac app's local signature and archive integrity were checked.
 - The Windows x64 executable's version, icon and required runtime DLLs were checked.
@@ -73,10 +73,9 @@ It also does not show that a file is safe.
 These checks support transparency and download integrity. They do not certify
 that the app is risk-free, and no independent antivirus or security-audit result
 is being claimed. Full security, compatibility and performance testing
-remain in progress. Dev.17 corrects the reference-profile override and broad
-graphics ceilings. On an existing profile, choose **Apply Recommended** in
-Graphics to update values left by the old recommendation. Manual choices are
-preserved until you choose a new recommendation or change them yourself.
+remain in progress. Dev.17 reads the active GPU before sign-in. On an existing
+profile, open **Preferences → Graphics → Recommended for this computer** to
+replace the old preset. This can also change choices you made by hand.
 
 Read the [privacy notice](PRIVACY.md) and [system requirements](SYSTEM-REQUIREMENTS.md)
 before signing in. You choose when to share logs, screenshots or reports.

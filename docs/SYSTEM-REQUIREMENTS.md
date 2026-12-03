@@ -48,11 +48,18 @@ memory and recovery state. The requirements do not promise a fixed frame rate.
 
 ## Graphics recommendations
 
-Dev.17 keeps the GPU's recommended preset instead of applying one computer's
-exported settings profile. Dedicated VRAM and shared system memory have different
-budgets. Supported sample counts and texture dimensions also bound the applied
-settings. GPU fault recovery and invalid-asset protections remain in use.
+Dev.17 reads the active GPU and system RAM before sign-in. A new profile gets
+its first preset automatically. The viewer checks whether graphics memory is
+dedicated or shared, which anti-aliasing levels the driver supports, the largest
+texture the device can use, and whether ray tracing is available. It applies
+more conservative limits when memory readings are missing or after GPU trouble.
 
-After upgrading an existing profile, choose **Apply Recommended** in Graphics to
-replace old recommendation values. The corrected source and offline checks do
-not replace testing on the actual computer.
+For example, with 8 GiB of dedicated graphics memory and 64 GiB of system
+RAM, the policy selects **High**. Its starting values include 128 m draw
+distance and 11 fully rendered avatars. The memory limits allow up to 768 m
+and 48 avatars. These are setting limits. Frame rate still depends on the
+scene, the display resolution and the driver. This example was checked in
+code. It is not a performance measurement on a Windows PC.
+
+After upgrading, use **Preferences → Graphics → Recommended for this computer**
+at the login screen if you want to replace the old preset.
