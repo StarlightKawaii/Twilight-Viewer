@@ -54,7 +54,12 @@ dedicated or shared, which anti-aliasing levels the driver supports, the largest
 texture the device can use, and whether ray tracing is available. It applies
 more conservative limits when memory readings are missing or after GPU trouble.
 
-For example, with 8 GiB of dedicated graphics memory and 64 GiB of system
+On an Apple M4 Mac with 16 GiB of unified memory, dev.17 reached the login
+screen. Metal reported 12,124 MiB of graphics memory. This is part of the
+Mac's shared memory. Twilight set a 4 GiB texture ceiling, a 256 m draw
+distance ceiling and a limit of 12 fully rendered avatars on that machine.
+
+With 8 GiB of dedicated graphics memory and 64 GiB of system
 RAM, the policy selects **High**. Its starting values include 128 m draw
 distance and 11 fully rendered avatars. The memory limits allow up to 768 m
 and 48 avatars. These are setting limits. Frame rate still depends on the
