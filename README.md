@@ -39,6 +39,10 @@ I used ChatGPT and Codex to help write and revise code, investigate bugs, and pr
 - Graphics options to balance appearance and performance.
 - Chat, voice, maps and the usual Second Life viewer tools.
 
+## Photo Mode
+
+Keep Conversations open while framing a shot, or press **Enter** to open it. Press **Enter** in the chat field to send. Use the on-screen shutter or **Shift+Enter** (with the camera focused) to take a photo. When you leave Photo Mode, Twilight restores the first- or third-person view you started in.
+
 ## First-person controls
 
 The start page shows your Inventory shortcut (usually **I**). Hold **Alt** on Windows or **Option** on Mac to move the pointer. Prompts that need a reply appear in the center. Choose **Later** to keep a prompt under the notification bell.
