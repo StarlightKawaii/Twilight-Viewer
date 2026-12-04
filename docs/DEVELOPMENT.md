@@ -6,7 +6,7 @@ original component licences and credits retained.
 
 ## Source for a downloaded build
 
-Each [release](https://github.com/annawolf8a/Twilight-Viewer/releases) includes an
+Each [release](https://github.com/StarlightKawaii/Twilight-Viewer/releases) includes an
 explicitly named **Twilight-Viewer-<version>-source.tar.gz** archive. Use that
 archive for the complete patched source corresponding to its binary download.
 The automatically generated GitHub source ZIP follows the tag's repository

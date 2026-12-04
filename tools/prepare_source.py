@@ -465,7 +465,7 @@ def prepare(source: Path, verify_git: bool = True, cargo_home: Path | None = Non
         original = read(rel)
         # The upstream team badge is attribution, not this fork's identity.
         text = "".join(line if line.startswith("nameplate-aurora-staff-tooltip =") else line.replace("Aurora Viewer", "Twilight Viewer") for line in original.splitlines(keepends=True))
-        text = text.replace("aurora-viewer.org", "github.com/annawolf8a/Twilight-Viewer")
+        text = text.replace("aurora-viewer.org", "github.com/StarlightKawaii/Twilight-Viewer")
         if path.stem == "en":
             text = once(text, "import-local = Local previews", "import-local = Asset Workspace", rel)
         additions = locales.get(path.stem, {})

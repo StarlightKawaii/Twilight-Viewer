@@ -37,8 +37,8 @@ jobs:
         run: |
           test '${{ steps.compiled.outputs.cache-hit }}' = true
           mkdir -p test-output
-          gh api repos/annawolf8a/Twilight-Viewer/actions/runs/46319222262 > test-output/original-run.json
-          gh api repos/annawolf8a/Twilight-Viewer/actions/runs/46319222262/jobs > test-output/original-jobs.json
+          gh api repos/StarlightKawaii/Twilight-Viewer/actions/runs/46319222262 > test-output/original-run.json
+          gh api repos/StarlightKawaii/Twilight-Viewer/actions/runs/46319222262/jobs > test-output/original-jobs.json
           python3 tools/verify_compiled_cache.py
           python3 tools/prepare_source.py upstream
           python3 tools/vendor_wgpu.py upstream "$PWD/.tools/cargo"

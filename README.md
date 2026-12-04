@@ -1,6 +1,6 @@
 # Twilight Viewer
 
-<img src="https://raw.githubusercontent.com/annawolf8a/Twilight-Viewer/v0.1.4/assets/twilight-icon.png" alt="Twilight’s moon and faerie moth" width="112" height="112">
+<img src="https://raw.githubusercontent.com/StarlightKawaii/Twilight-Viewer/v0.1.4/assets/twilight-icon.png" alt="Twilight’s moon and faerie moth" width="112" height="112">
 
 An MMO-inspired Second Life viewer with a soft fae style for exploring,
 socialising, photography and creating. Built to follow Second Life's Terms of
@@ -81,7 +81,7 @@ The reviewed protections include:
 
 Full code and distribution compliance review remains in progress. See the
 [privacy notice](docs/PRIVACY.md) for data handling and optional services.
-Report viewer issues on the [project issue tracker](https://github.com/annawolf8a/Twilight-Viewer/issues).
+Report viewer issues on the [project issue tracker](https://github.com/StarlightKawaii/Twilight-Viewer/issues).
 
 ## Downloads
 
@@ -91,8 +91,8 @@ Choose the ZIP for your computer:
 
 | Computer | Download |
 | --- | --- |
-| Mac (Apple Silicon) | [Download Mac ZIP — 0.1.4](https://github.com/annawolf8a/Twilight-Viewer/releases/download/v0.1.4/Twilight-Viewer-0.1.4-macos-arm64.zip) |
-| Windows (64-bit x64) | [Download Windows ZIP — 0.1.4](https://github.com/annawolf8a/Twilight-Viewer/releases/download/v0.1.4/Twilight-Viewer-0.1.4-windows-x64.zip) |
+| Mac (Apple Silicon) | [Download Mac ZIP — 0.1.4](https://github.com/StarlightKawaii/Twilight-Viewer/releases/download/v0.1.4/Twilight-Viewer-0.1.4-macos-arm64.zip) |
+| Windows (64-bit x64) | [Download Windows ZIP — 0.1.4](https://github.com/StarlightKawaii/Twilight-Viewer/releases/download/v0.1.4/Twilight-Viewer-0.1.4-windows-x64.zip) |
 
 Extract the ZIP before opening the viewer.
 Before login, Twilight reads the active GPU and system memory. It uses the
@@ -101,7 +101,7 @@ supports. On a new profile this is automatic. If you upgraded, open
 **Preferences → Graphics → Recommended for this computer** to replace the old preset.
 Broader compatibility and performance testing is ongoing.
 
-[All releases, matching source and checksums](https://github.com/annawolf8a/Twilight-Viewer/releases).
+[All releases, matching source and checksums](https://github.com/StarlightKawaii/Twilight-Viewer/releases).
 
 ## System requirements
 

@@ -49,7 +49,7 @@ Opening an asset report lets you review its contents before sending.
 
 ## Support and scope
 
-Bug reports can be raised through the project's GitHub Issues page. No dedicated
+Bug reports can be raised through [the Twilight Viewer issue tracker](https://github.com/StarlightKawaii/Twilight-Viewer/issues). No dedicated
 public support service or response-time guarantee is offered for this viewer.
 
 This notice is reviewed as the viewer changes. It does not replace the privacy

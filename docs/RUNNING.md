@@ -7,7 +7,7 @@ package has no publisher certificate. These conditions can cause OS warnings.
 ## Check the download first
 
 1. Download the ZIP and its SHA256SUMS file from the same
-   [Twilight GitHub release](https://github.com/annawolf8a/Twilight-Viewer/releases).
+   [Twilight GitHub release](https://github.com/StarlightKawaii/Twilight-Viewer/releases).
 2. Check that the filename is for your system. Compare its SHA-256 value with
    the matching entry in the checksum file.
 3. Extract the whole ZIP before opening the app. Keep included files together.
