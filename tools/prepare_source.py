@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Apply reviewed Twilight changes to the exact upstream revision.
 
-No network, login, secret handling or installed-viewer changes. Every textual
-patch checks its anchor before writing; a changed upstream must be reviewed.
+A fresh checkout resolves the pinned GPU dependency before applying the viewer
+patches. An already prepared archive is verified offline.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -33,7 +34,7 @@ def once(text: str, before: str, after: str, path: str) -> str:
     return text.replace(before, after, 1)
 
 
-def prepare(source: Path, verify_git: bool = True) -> dict[str, str]:
+def prepare(source: Path, verify_git: bool = True, cargo_home: Path | None = None) -> dict[str, str]:
     source = source.resolve(strict=True)
     lock = json.loads((ROOT / "upstream.lock.json").read_text())
     marker = source / ".twilight-patched.json"
@@ -50,6 +51,11 @@ def prepare(source: Path, verify_git: bool = True) -> dict[str, str]:
         if actual != lock["commit"]:
             raise ValueError(f"Wrong upstream revision: expected {lock['commit']}, got {actual}")
         subprocess.run(["git", "-C", str(source), "diff", "--exit-code", "--quiet"], check=True)
+
+    # The Windows recipe extends the workspace exclusions created by vendoring.
+    # Check the original Git revision first, then prepare its GPU dependency.
+    from vendor_wgpu import vendor
+    vendor(source, cargo_home or Path(os.environ.get("CARGO_HOME", ROOT / ".tools/cargo")))
 
     changes: dict[str, bytes] = {}
 
@@ -517,23 +523,6 @@ def prepare(source: Path, verify_git: bool = True) -> dict[str, str]:
     apply_workflow(ROOT,read,write,edit)
     from patch_appearance_presence import apply as apply_presence
     apply_presence(ROOT,read,write,edit)
-    from patch_shared_ui import apply as apply_shared_ui
-    apply_shared_ui(ROOT,read,write,edit)
-    from patch_first_person_position import apply as apply_first_person_position
-    apply_first_person_position(ROOT,read,write,edit)
-    from patch_windows import apply as apply_windows, icon_bytes, vendor_intel
-    apply_windows(ROOT,read,write,edit)
-    from patch_chat_display import apply as apply_chat_display
-    apply_chat_display(ROOT, read, write, edit)
-    changes['assets/branding/twilight.ico']=icon_bytes(ROOT)
-    changes.update(vendor_intel(ROOT))
-    for path in locale_files(source):
-        rel=path.relative_to(source).as_posix()
-        write(rel,brand_locale(read(rel),overrides,path.stem=="en"))
-    changes["assets/branding/twilight-moon-trim.png"]=(ROOT/"assets/twilight-moon-trim.png").read_bytes()
-    for name in ["twilight-fae-button.png","twilight-fae-frame.png"]:
-        changes["assets/branding/"+name]=(ROOT/"assets"/name).read_bytes()
-
     # Preserve original attributions and explicitly identify the modifications.
     notice = "NOTICE.md"
     write(notice, read(notice) + "\n\n## Twilight Viewer modifications — 2026-11-29\n\n"
@@ -542,6 +531,31 @@ def prepare(source: Path, verify_git: bool = True) -> dict[str, str]:
           "identity and Mac packaging. Original notices above are preserved. "
           "Twilight modifications are GPL-3.0-or-later. No endorsement by the "
           "Aurora team, other viewer projects or Linden Lab is implied.\n")
+
+    from patch_shared_ui import apply as apply_shared_ui
+    apply_shared_ui(ROOT,read,write,edit)
+    from patch_first_person_position import apply as apply_first_person_position
+    apply_first_person_position(ROOT,read,write,edit)
+    from patch_windows import apply as apply_windows, icon_bytes, vendor_intel
+    apply_windows(ROOT,read,write,edit)
+    from patch_chat_display import apply as apply_chat_display
+    apply_chat_display(ROOT, read, write, edit)
+    from patch_chat_dialog import apply as apply_chat_dialog
+    apply_chat_dialog(ROOT, read, write, edit)
+    changes['assets/branding/twilight.ico']=icon_bytes(ROOT)
+    changes.update(vendor_intel(ROOT))
+    for path in locale_files(source):
+        rel=path.relative_to(source).as_posix()
+        strings = read(rel)
+        for key, heading in (("twilight-transparency", "Twilight preferences"),
+                             ("twilight-visual-effects", "Optional Twilight visual effects")):
+            if path.stem in {"en", "fr", "ja"}:
+                strings = once(strings, "\n" + key + " =", "\n\n# " + heading + "\n" + key + " =", rel)
+        write(rel,brand_locale(strings,overrides,path.stem=="en"))
+    changes["assets/branding/twilight-moon-trim.png"]=(ROOT/"assets/twilight-moon-trim.png").read_bytes()
+    for name in ["twilight-fae-button.png","twilight-fae-frame.png"]:
+        changes["assets/branding/"+name]=(ROOT/"assets"/name).read_bytes()
+
     for path, data in changes.items():
         dest = source / path
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -560,7 +574,7 @@ def prepare(source: Path, verify_git: bool = True) -> dict[str, str]:
 
 
 def patch_digest() -> str:
-    paths = [ROOT / "upstream.lock.json", *sorted((ROOT / "overlay").rglob("*")), *sorted((ROOT / "assets").rglob("*")), Path(__file__).resolve(), ROOT / "tools/brand_icon.py", ROOT / "tools/vendor_wgpu.py", ROOT / "tools/patch_studio.py", ROOT / "tools/patch_twilight14.py", ROOT / "tools/patch_hud_pointer.py", ROOT / "tools/patch_preferences.py", ROOT / "tools/patch_tpv.py", ROOT / "tools/patch_first_person_menu.py", ROOT / "tools/patch_quit_style.py", ROOT / "tools/patch_visual_effects.py", ROOT / "tools/patch_camera_surfaces.py", ROOT / "tools/patch_hud_marble_nearby.py", ROOT / "tools/patch_cache_crowd.py", ROOT / "tools/patch_raster_ui.py", ROOT / "tools/patch_adaptive_detail.py", ROOT / "tools/patch_marble_pace.py", ROOT / "tools/patch_graphics_safety.py", ROOT / "tools/patch_firestorm_alpha.py", ROOT / "tools/patch_workspace_inventory.py", ROOT / "tools/patch_toolbar_world_tags.py", ROOT / "tools/patch_rez_surface.py", ROOT / "tools/patch_blocked_details.py", ROOT / "tools/patch_preview_detail_followup.py", ROOT / "tools/patch_workflow_controls.py", ROOT / "tools/patch_appearance_presence.py", ROOT / "tools/patch_shared_ui.py", ROOT / "tools/patch_first_person_position.py", ROOT / "tools/patch_windows.py", ROOT / "tools/patch_chat_display.py"]
+    paths = [ROOT / "upstream.lock.json", *sorted((ROOT / "overlay").rglob("*")), *sorted((ROOT / "assets").rglob("*")), Path(__file__).resolve(), ROOT / "tools/brand_icon.py", ROOT / "tools/vendor_wgpu.py", ROOT / "tools/patch_studio.py", ROOT / "tools/patch_twilight14.py", ROOT / "tools/patch_hud_pointer.py", ROOT / "tools/patch_preferences.py", ROOT / "tools/patch_tpv.py", ROOT / "tools/patch_first_person_menu.py", ROOT / "tools/patch_quit_style.py", ROOT / "tools/patch_visual_effects.py", ROOT / "tools/patch_camera_surfaces.py", ROOT / "tools/patch_hud_marble_nearby.py", ROOT / "tools/patch_cache_crowd.py", ROOT / "tools/patch_raster_ui.py", ROOT / "tools/patch_adaptive_detail.py", ROOT / "tools/patch_marble_pace.py", ROOT / "tools/patch_graphics_safety.py", ROOT / "tools/patch_firestorm_alpha.py", ROOT / "tools/patch_workspace_inventory.py", ROOT / "tools/patch_toolbar_world_tags.py", ROOT / "tools/patch_rez_surface.py", ROOT / "tools/patch_blocked_details.py", ROOT / "tools/patch_preview_detail_followup.py", ROOT / "tools/patch_workflow_controls.py", ROOT / "tools/patch_appearance_presence.py", ROOT / "tools/patch_shared_ui.py", ROOT / "tools/patch_first_person_position.py", ROOT / "tools/patch_windows.py", ROOT / "tools/patch_chat_display.py", ROOT / "tools/patch_chat_dialog.py"]
     # macOS adds AppleDouble sidecars on drives such as exFAT. They describe
     # filesystem metadata, not the patch, and can change when files are copied.
     return digest(b"".join(p.relative_to(ROOT).as_posix().encode() + b"\0" + p.read_bytes() for p in paths if p.is_file() and not p.name.startswith("._")))

@@ -3,6 +3,7 @@
 from pathlib import Path
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -31,7 +32,7 @@ def patched_metal(text):
 '''+anchor)
 
 
-def vendor(source, cargo_home):
+def vendor(source, cargo_home, fetch_if_missing=True):
     dest = source / 'third_party/wgpu'
     marker = dest / '.twilight-vendor.json'
     if marker.exists():
@@ -52,8 +53,11 @@ def vendor(source, cargo_home):
             break
     if checkout is None:
         # Still the original lockfile: download, do not compile or update it.
-        subprocess.run(['cargo', 'fetch', '--locked'], cwd=source, check=True)
-        return vendor(source, cargo_home)
+        if not fetch_if_missing:
+            raise ValueError('Cargo did not fetch the pinned GPU revision into ' + str(cargo_home))
+        subprocess.run(['cargo', 'fetch', '--locked'], cwd=source, check=True,
+                       env={**os.environ, 'CARGO_HOME': str(cargo_home.resolve())})
+        return vendor(source, cargo_home, fetch_if_missing=False)
     shutil.copytree(checkout, dest, ignore=shutil.ignore_patterns('.git', 'target'))
     device = dest / 'wgpu-hal/src/metal/device.rs'
     device.write_text(patched_metal(device.read_text()))

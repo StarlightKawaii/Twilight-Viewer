@@ -1,7 +1,7 @@
 # Twilight Viewer privacy notice
 
-Twilight is an independent development viewer based on Aurora Viewer. This
-notice covers the current Mac and Windows development packages.
+Twilight is an independent viewer based on Aurora Viewer. This
+notice covers the current Mac and Windows packages.
 
 ## Login and account information
 
@@ -36,7 +36,7 @@ Opening an asset report lets you review its contents before sending.
 ## Support and scope
 
 Bug reports can be raised through the project's GitHub Issues page. No dedicated
-public support service or response-time guarantee is offered for these previews.
+public support service or response-time guarantee is offered for this viewer.
 
 This notice is reviewed as the viewer changes. It does not replace the privacy
 policies of Linden Lab or optional external services.

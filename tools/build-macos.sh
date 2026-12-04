@@ -61,7 +61,6 @@ if [[ ! -f upstream/.twilight-patched.json ]]; then
 fi
 python3 tools/prepare_source.py upstream
 python3 -m unittest discover -s tests -v
-(cd upstream && python3 ../tools/vendor_wgpu.py . "$CARGO_HOME")
 cd upstream
 rustc --test "$task_root/overlay/twilight_state.rs" -o "$task_root/test-output/twilight-state-tests"
 "$task_root/test-output/twilight-state-tests"

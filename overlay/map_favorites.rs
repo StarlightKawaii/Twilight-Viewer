@@ -32,8 +32,6 @@ impl WorldMapUi {
     }
 
     pub(super) fn twilight_favorites_side(&mut self, ui: &mut egui::Ui, p: &Palette, world: &mut World, cam: &MapCamera) {
-        self.ov.landmarks.refresh(&world.inventory);
-        self.want_landmark_folders(&world.inventory);
         ui.label(egui::RichText::new(aurora_i18n::tr!("common-favorites")).strong().color(p.amber));
         let mut chosen = None;
         egui::ScrollArea::vertical().id_salt("twilight-map-favorites").max_height(138.0).show(ui, |ui| {

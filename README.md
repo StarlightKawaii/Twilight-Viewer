@@ -4,9 +4,8 @@ An MMO-inspired Second Life viewer with a soft fae style for exploring,
 socialising, photography and creating. Built to follow Second Life's Terms of
 Service, Third-Party Viewer Policy and Community Standards.
 
-Twilight Viewer is currently in development for Apple Silicon Macs and Windows
-x64 PCs. The Windows version is an early test build. Features and in-world
-performance are still being tested.
+Twilight Viewer 0.1.4 is available for Apple Silicon Macs and Windows x64 PCs.
+In-world performance depends on the scene and your hardware.
 
 ## Built with safety in mind
 
@@ -21,7 +20,6 @@ Twilight includes protections for your account, privacy and graphics hardware:
 The Mac build has a local signature but is not Apple-notarized. The Windows
 build is unsigned. Read the [opening instructions](docs/RUNNING.md) for the
 normal Mac and Windows prompts, and keep your computer's security protections on.
-These are development previews; the checks above are not an independent security certification.
 
 ## Features
 
@@ -31,11 +29,15 @@ These are development previews; the checks above are not an independent security
 - Graphics options to balance appearance and performance.
 - Chat, voice, maps and the usual Second Life viewer tools.
 
-## Chat in dev.18
+## Chat
 
-Open chat and click the **gear** in the upper-right corner. Choose **Twilight** for the tabbed layout or **Lines (Legacy)** for classic chat. You can change styles during a conversation.
+Press **Enter** to open the conversation and type. Use the **gear** in its upper-right corner to choose Twilight, Compact, Bubbles or Lines (Legacy). Each style uses one message box.
+
+**Enter closes chat** starts off. Press Enter to send a message and keep typing. Turn the setting on if you want Enter to send and close the window. Clicking the send button keeps the conversation open. System notices and messages from objects appear in smaller, centered bubbles.
 
 **Fade time** controls how long messages stay in the corner while chat is closed. It starts at 20 seconds. Choose up to 60 seconds, or choose 0 to hide the previews. Direct messages show the sender’s name, and group messages show the group’s name. You can turn off private previews in the same settings.
+
+Twilight uses Compact’s layout with round IM and group icons on the left, name tabs across the top, and message bubbles in the conversation. Click an icon or a name tab to switch. The **People** icon opens a nearby residents list. Choose a name to open an IM, or click outside the list to close it.
 
 In Twilight chat, click **…** for conversation tools such as search or calls. Active calls still show their controls.
 
@@ -73,7 +75,7 @@ The reviewed protections include:
 
 Full code and distribution compliance review remains in progress. See the
 [privacy notice](docs/PRIVACY.md) for data handling and optional services.
-No dedicated public support service is offered for these development previews.
+Report viewer issues on the [project issue tracker](https://github.com/annawolf8a/Twilight-Viewer/issues).
 
 ## Downloads
 
@@ -81,10 +83,10 @@ Choose the ZIP for your computer:
 
 | Computer | Download |
 | --- | --- |
-| Mac (Apple Silicon) | [Download Mac ZIP — dev.18](https://github.com/annawolf8a/Twilight-Viewer/releases/download/v0.1.4-dev.18/Twilight-Viewer-0.1.4-dev.18-macos-arm64.zip) |
-| Windows (64-bit x64) | [Download Windows ZIP — dev.18](https://github.com/annawolf8a/Twilight-Viewer/releases/download/v0.1.4-dev.18/Twilight-Viewer-0.1.4-dev.18-windows-x64.zip) |
+| Mac (Apple Silicon) | [Download Mac ZIP — 0.1.4](https://github.com/annawolf8a/Twilight-Viewer/releases/download/v0.1.4/Twilight-Viewer-0.1.4-macos-arm64.zip) |
+| Windows (64-bit x64) | [Download Windows ZIP — 0.1.4](https://github.com/annawolf8a/Twilight-Viewer/releases/download/v0.1.4/Twilight-Viewer-0.1.4-windows-x64.zip) |
 
-Extract the ZIP before opening the viewer. These are development test builds.
+Extract the ZIP before opening the viewer.
 Before login, Twilight reads the active GPU and system memory. It uses the
 readings to choose a starting preset and limit settings to what the device
 supports. On a new profile this is automatic. If you upgraded, open

@@ -1,6 +1,6 @@
 # Twilight Viewer for Windows
 
-This is an unsigned Windows x64 development preview. Extract the whole Windows
+This is an unsigned Windows x64 release. Extract the whole Windows
 ZIP, open the **Twilight Viewer** folder, and run **twilight-viewer.exe**. Keep
 its DLL files beside it. No installer or administrator access is normally needed.
 

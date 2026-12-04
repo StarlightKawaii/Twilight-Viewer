@@ -1,6 +1,6 @@
 # Downloading and opening Twilight Viewer
 
-Current packages are development previews. The Mac package has an ad-hoc
+Twilight Viewer 0.1.4 supports Apple Silicon Macs and Windows x64. The Mac package has an ad-hoc
 signature, not an Apple Developer ID signature or notarization. The Windows
 package has no publisher certificate. These conditions can cause OS warnings.
 
@@ -15,13 +15,13 @@ package has no publisher certificate. These conditions can cause OS warnings.
 On Mac, Terminal can show the ZIP's checksum:
 
 ~~~sh
-shasum -a 256 Twilight-Viewer-0.1.4-dev.18-macos-arm64.zip
+shasum -a 256 Twilight-Viewer-0.1.4-macos-arm64.zip
 ~~~
 
 On Windows, PowerShell can show it:
 
 ~~~powershell
-Get-FileHash -Algorithm SHA256 .\Twilight-Viewer-0.1.4-dev.18-windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\Twilight-Viewer-0.1.4-windows-x64.zip
 ~~~
 
 A matching checksum shows that the file matches the published package. It is
@@ -50,7 +50,7 @@ than an override.
    other included files beside it. Administrator access is not normally needed.
 4. If SmartScreen shows an unrecognized-app warning, inspect **More info**.
    After checking the source and checksum, only if you trust this specific
-   development build, you may choose **Run anyway** when Windows offers it.
+   download, you may choose **Run anyway** when Windows offers it.
    A managed computer may not allow that choice.
 
 Keep Microsoft Defender and SmartScreen enabled. If antivirus identifies a
@@ -73,7 +73,7 @@ It also does not show that a file is safe.
 These checks support transparency and download integrity. They do not certify
 that the app is risk-free, and no independent antivirus or security-audit result
 is being claimed. Full security, compatibility and performance testing
-remain in progress. Dev.17 reads the active GPU before sign-in. On an existing
+remain in progress. Twilight reads the active GPU before sign-in. On an existing
 profile, open **Preferences → Graphics → Recommended for this computer** to
 replace the old preset. This can also change choices you made by hand.
 
