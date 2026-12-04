@@ -23,6 +23,14 @@ The Mac build has a local signature but is not Apple-notarized. The Windows
 build is unsigned. Read the [opening instructions](docs/RUNNING.md) for the
 normal Mac and Windows prompts, and keep your computer's security protections on.
 
+## How Twilight Viewer was made
+
+I started Twilight Viewer because I wanted a Second Life viewer with a faerie-inspired look, chat I could set up the way I like, and first-person controls that felt natural to use.
+
+I chose the features, directed the look and layout, and tested the viewer in Second Life. My feedback shaped how chat opens, how long messages stay on screen, and how inventory and outfit previews fit together.
+
+I used ChatGPT and Codex to help write and revise code, investigate bugs, and prepare the Mac and Windows releases. I also used AI image tools to help create the moon logo and some of the artwork, with my direction and feedback.
+
 ## Features
 
 - Photography tools with camera, lighting and composition controls.
