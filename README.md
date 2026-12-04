@@ -75,7 +75,7 @@ The reviewed protections include:
 - **Local visual changes:** Menus, fae mist and automatic graphics relief change local drawing while leaving shared object data, creator/owner fields and world physics alone.
 - **Login security:** Linden Lab logins require HTTPS and certificate checks, and block redirects to outside hosts. Optional remembered login secrets use the computer's secure credential store.
 - **Terms acceptance:** Keeps Second Life's terms-acceptance steps during login.
-- **Accurate identity:** Login and About identify Twilight and its own build version. Required viewer statistics keep their normal Second Life reporting paths.
+- **Accurate identity:** Login and About identify Twilight and its own build version. Linden Lab receives session and performance statistics, hardware details and available device identifiers.
 - **User-controlled reports:** GPU asset reports open for review; the user decides whether to send them.
 - **Source and credits:** Release downloads include matching build source and bundled licence notices.
 
@@ -84,6 +84,8 @@ Full code and distribution compliance review remains in progress. See the
 Report viewer issues on the [project issue tracker](https://github.com/annawolf8a/Twilight-Viewer/issues).
 
 ## Downloads
+
+This software is not provided or supported by Linden Lab, the makers of Second Life. Read the [Twilight Viewer privacy notice](docs/PRIVACY.md) before installing.
 
 Choose the ZIP for your computer:
 
@@ -122,4 +124,3 @@ and the combined viewer are licensed under GPL-3.0-or-later.
 See the [development guide](docs/DEVELOPMENT.md) for developer information and
 the [privacy notice](docs/PRIVACY.md) for information about data handling.
 
-This software is not provided or supported by Linden Lab, the makers of Second Life.

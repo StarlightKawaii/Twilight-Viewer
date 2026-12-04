@@ -14,6 +14,20 @@ Keychain** or **Windows Credential Manager**. When the operating-system store
 is unavailable, the credential code has no fallback plaintext password file.
 Settings, cache and logs use Twilight's own local folders.
 
+## Information shared with Linden Lab
+
+**At sign-in**, Twilight sends device identifiers with the login request. When available, one is a hash made from the Mac’s hardware serial number or the Windows system drive’s volume serial number. A hash is a code made from a value. The same computer can produce the same code on later visits.
+
+**While you are in Second Life**, Twilight sends required viewer statistics to Linden Lab through the region you are visiting. The viewer sends a report after you arrive, about every five minutes while connected, and on a normal logout when the region accepts reports. Linden Lab uses viewer statistics to understand how people use Second Life and how well it runs.
+
+The reports include:
+
+- **Your computer and graphics.** Operating system, processor, memory, graphics card and driver, graphics memory and supported graphics features.
+- **Your session and performance.** Session ID, viewer version and language, time connected, frame rate, network response time and traffic totals. The report also includes activity counts such as regions visited, distance traveled and avatars in view.
+- **Device identifiers.** When available, the report includes your network adapter’s MAC address and the hashed device identifier described above. The MAC address is the address of a network connection on your computer. Linden Lab receives the actual adapter address when it is available.
+
+If you connect to a different grid, Twilight derives separate device identifiers for that grid’s login host. Twilight’s pre-login graphics recommendation uses local hardware readings. The viewer-statistics reports described above begin after you enter a region.
+
 ## Optional services
 
 Voice, parcel media, web pages, search, maps and links can contact the services
