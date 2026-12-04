@@ -58,3 +58,15 @@ class ChatDialogTests(unittest.TestCase):
         self.assertLess(people.index('world.rlva.has("shownames")'), people.index("people::nearby"))
         self.assertLess(people.index('world.rlva.has("shownearby")'), people.index("people::nearby"))
         self.assertLess(people.index("rlva_can_start_im(id)"), people.index("PeopleAction::OpenIm(id)"))
+
+
+    def test_centered_first_person_prompts_and_both_login_layouts(self):
+        alerts = (SRC / "ui/notifications.rs").read_text()
+        self.assertIn("first_person_tips(ui, settings);", (SRC / "ui/login.rs").read_text())
+        self.assertIn("super::first_person_tips(ui, settings);", (SRC / "ui/login/carousel.rs").read_text())
+        methods = [function(alerts, name) for name in ["fn first_person_question(", "pub(crate) fn first_person_prompt("]]
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "prompt.rs"
+            path.write_text("\n".join(methods))
+            with patch.dict(os.environ, {"TWILIGHT_CENTERED_PROMPT": str(path)}):
+                test_profile_tab.ProfileTabTests().run_harness("first_person_dialog_harness.rs")

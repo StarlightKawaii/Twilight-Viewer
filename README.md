@@ -1,5 +1,7 @@
 # Twilight Viewer
 
+<img src="https://raw.githubusercontent.com/annawolf8a/Twilight-Viewer/v0.1.4/assets/twilight-icon.png" alt="Twilight’s moon and faerie moth" width="112" height="112">
+
 An MMO-inspired Second Life viewer with a soft fae style for exploring,
 socialising, photography and creating. Built to follow Second Life's Terms of
 Service, Third-Party Viewer Policy and Community Standards.
@@ -28,6 +30,10 @@ normal Mac and Windows prompts, and keep your computer's security protections on
 - Customisable interface colours and transparency.
 - Graphics options to balance appearance and performance.
 - Chat, voice, maps and the usual Second Life viewer tools.
+
+## First-person controls
+
+The start page shows your Inventory shortcut (usually **I**). Hold **Alt** on Windows or **Option** on Mac to move the pointer. Prompts that need a reply appear in the center. Choose **Later** to keep a prompt under the notification bell.
 
 ## Chat
 

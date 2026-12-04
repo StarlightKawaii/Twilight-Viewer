@@ -47,7 +47,14 @@ def write_brand(source: Path) -> list[Path]:
     if logo not in written:
         logo.write_bytes(data)
         written.append(logo)
-    svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><circle cx="128" cy="128" r="118" fill="#1d1539"/><path d="M 156 49 A 78 78 0 1 0 182 188 A 72 72 0 0 1 156 49" fill="#e1d2ff"/><circle cx="154" cy="154" r="44" fill="none" stroke="#b792ec" stroke-width="7"/></svg>\n'
+    # Small toolbar glyph uses the moon and moth silhouettes from the app icon.
+    svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<rect width="64" height="64" rx="9" fill="#000"/>
+<path d="M43 10C23 5 10 21 11 38s23 29 43 6C39 54 25 47 21 36S22 15 43 10Z" fill="#ddd5ff"/>
+<path d="M12 36Q4 30 5 27Q13 27 15 32M17 21Q13 13 21 8Q22 16 17 21M31 50Q32 44 39 42Q38 49 31 50" fill="#b79aec"/>
+<path d="M43 29Q43 23 51 21Q51 27 45 30Q51 27 53 33Q48 34 44 31Q42 37 39 35Q37 32 41 30Q37 31 35 27Q39 26 43 29Z" fill="#c1a1ff"/>
+</svg>
+"""
     for path in sorted(brand.glob("*.svg")):
         path.write_text(svg)
         written.append(path)
