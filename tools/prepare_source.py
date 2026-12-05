@@ -546,6 +546,14 @@ def prepare(source: Path, verify_git: bool = True, cargo_home: Path | None = Non
     apply_photo_chat(ROOT, read, write, edit)
     from patch_first_person_dialogs import apply as apply_first_person_dialogs
     apply_first_person_dialogs(ROOT, read, write, edit)
+    monitor_overview = 'crates/aurora-viewer/src/ui/monitor/overview.rs'
+    edit(monitor_overview, '    alerts(ui, p, m, s);', '    frame_limiter_card(ui, p, s);\n    alerts(ui, p, m, s);')
+    edit(monitor_overview, '        let busy: f32 = cpu[..6].iter().sum();\n        let gpu_total = s.parts.gpu.map(|g| g.iter().sum::<f32>());\n        let limit = if cpu[6] > s.frame_ms * 0.3 {\n            tr!("monitor-limited-waiting")\n        } else if gpu_total.is_some_and(|g| g > busy) {\n            tr!("monitor-limited-gpu")\n        } else {\n            tr!("monitor-limited-cpu")\n        };\n', "")
+    edit(monitor_overview, '"{} · {limit}{thread}"', '"{}{thread}"')
+    write(monitor_overview, read(monitor_overview) + (ROOT / "overlay/frame_limiter_card.rs").read_text())
+    write("crates/aurora-viewer/src/ui/monitor/frame_limiter.rs", (ROOT / "overlay/frame_limiter.rs").read_text())
+    monitor_locale = 'crates/aurora-i18n/locales/en.ftl'
+    write(monitor_locale, read(monitor_locale) + (ROOT / "overlay/frame_limiter.ftl").read_text())
     changes['assets/branding/twilight.ico']=icon_bytes(ROOT)
     changes.update(vendor_intel(ROOT))
     for path in locale_files(source):

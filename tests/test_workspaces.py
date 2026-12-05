@@ -17,7 +17,7 @@ class WorkspaceTests(unittest.TestCase):
             finally:
                 if old is None:os.environ.pop('TWILIGHT_PREVIEW_FUNCTIONS',None)
                 else:os.environ['TWILIGHT_PREVIEW_FUNCTIONS']=old
-    def test_head_anchor_and_exact_surface_rez_contract(self):
+    def test_head_anchor_and_firestorm_rez_contract(self):
         source=(ROOT/'upstream/crates/aurora-net/src/inventory/rez.rs').read_text()
         source='\n'.join(line for line in source.splitlines() if not line.startswith('//!'))
         checksums=(ROOT/'upstream/crates/aurora-net/src/inventory/operations.rs').read_text()

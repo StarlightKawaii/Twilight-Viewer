@@ -1,25 +1,14 @@
-"""Use an exact CPU triangle hit instead of repeating a physics-only ray."""
-import re
+"""Match Firestorm inventory placement while keeping Twilight's drag picking."""
+
 
 def apply(root,read,write,edit):
     b='crates/aurora-viewer/src/'
-    p='crates/aurora-net/src/inventory/rez.rs'
-    edit(p,'    pub target: Uuid,','''    pub target: Uuid,
-    /// A confirmed rendered triangle hit. Keep its exact position when
-    /// the simulator physics hull differs from the visible mesh.
-    pub surface_intersection: bool,''')
-    edit(p,'bypass_raycast: u8::from(land),','bypass_raycast: u8::from(land || self.surface_intersection),')
-    edit(p,'ray_end: if land { self.ray_end } else { self.ray_end * 2.0 - self.ray_start },','ray_end: if land || self.surface_intersection { self.ray_end } else { self.ray_end * 2.0 - self.ray_start },')
-    edit(p,'                ray_end_is_intersection: false,','                ray_end_is_intersection: self.surface_intersection,')
-    # Every explicit constructor chooses whether it owns an exact picked hit.
-    paths=[p,b+'app/inventory_drag.rs',b+'build/deep_perms.rs',b+'build/save_to_contents_tests.rs',b+'scene/picking.rs']
-    for path in paths:
-        s=read(path)
-        s=re.sub(r'(RezInventory \{\n)([ \t]+)(?=(?:handle|group|item|ray_start|target|notecard)(?:[:,]))',r'\1\2surface_intersection: false,\n\2',s)
-        if path.endswith('app/inventory_drag.rs'):
-            s=s.replace('surface_intersection: false,','surface_intersection: target.is_some(),',3)
-            s=s.replace('group: world.group_for_rez(under_land),','group: world.group_for_rez_at(under_land, handle, point-offset),')
-        write(path,s)
+    p=b+'app/inventory_drag.rs'
+    line='group: world.group_for_rez(under_land),'
+    source=read(p)
+    if source.count(line)!=3:
+        raise ValueError('Unexpected inventory rez group initialization')
+    write(p,source.replace(line,'group: world.group_for_rez_at(under_land, handle, point - offset),'))
     # Rezzing onto a neighbouring parcel must not silently substitute the
     # group of the land the avatar happens to be standing on.
     p=b+'world/groups.rs'
@@ -31,16 +20,13 @@ def apply(root,read,write,edit):
     pub fn group_for_rez(&self, under_land: bool) -> Uuid {''')
     write('ARCHITECTURE.md',read('ARCHITECTURE.md')+'''
 
-Twilight inventory surface rezzing follows `LLToolDragAndDrop::dropObject`
-(Linden Research, LGPL 2.1, Firestorm_7.2.5 `lltooldraganddrop.cpp`).
-Deliberate difference: `Scene::inventory_surface` already intersects rendered
-triangles on the CPU. Those confirmed surface drops use the protocol's known
-intersection/bypass-raycast fields with the exact destination, avoiding a
-second physics-hull trace beyond a mesh floor. This bypasses only ray tracing;
-server parcel/group, inventory permissions, RLVa and no-copy rules remain.
-Unknown-placement/native helper requests keep the legacy server trace.
-The destination parcel selects the rez group; unknown parcels keep the active
-group, never a different parcel's group. No automatic retry of a rez is added.
+Twilight inventory rezzing uses the placement ray from Firestorm's
+`LLToolDragAndDrop::dropObject` (Linden Research, LGPL 2.1). The viewer picks
+a world surface. Terrain uses that point directly. For mesh and prim drops,
+the simulator traces the picked object using a ray extended beyond the hit.
+The destination parcel selects the rez group. Unknown parcels keep the active
+group. Parcel permissions, inventory permissions, RLVa and no-copy behavior
+still apply.
 ''')
 
     edit(b+'app/inventory_drag.rs','                    group_id,\n                    ..Default::default()','                    group_id,\n                    bitmap: vec![255; 512],\n                    ..Default::default()')
