@@ -44,3 +44,26 @@ group, never a different parcel's group. No automatic retry of a rez is added.
 ''')
 
     edit(b+'app/inventory_drag.rs','                    group_id,\n                    ..Default::default()','                    group_id,\n                    bitmap: vec![255; 512],\n                    ..Default::default()')
+
+    # Unlike a touch, a rez drag follows the visible texels of a HUD.
+    edit(b+'scene/hud.rs','    /// Press target and depth for HUD media and object actions.', '''    /// A visible HUD under an inventory drag. Transparent texels let the
+    /// drag reach a world surface, while opaque HUD buttons intercept it.
+    pub fn hud_inventory_pick(&self, world: &World, cursor: (f32, f32)) -> Option<(usize, Vec3, (Vec3, Vec3))> {
+        self.hud_pick_impl(world, cursor, false, false, picking::FacePick::Inventory)
+    }
+
+    /// Press target and depth for HUD media and object actions.''')
+    edit(b+'app/inventory_drag.rs','scene.hud_pick(world, pointer, false).is_some()', 'scene.hud_inventory_pick(world, pointer).is_some()')
+    edit(b+'scene/picking.rs', '''        for (idx, g) in self.pick_objects(among) {
+            if g.hud || g.rigged {
+                continue;
+            }
+            let t = if g.is_avatar {''', '''        for (idx, g) in self.pick_objects(among) {
+            // First-person body rendering can put our own attachments
+            // in front of the camera. They are not placement surfaces.
+            let own_body_in_first_person =
+                self.first_person.is_some() && self.agent_idx.is_some() && g.avatar(idx) == self.agent_idx;
+            if g.hud || g.rigged || own_body_in_first_person {
+                continue;
+            }
+            let t = if g.is_avatar {''')
