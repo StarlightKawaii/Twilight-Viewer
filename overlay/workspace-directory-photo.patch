@@ -1,0 +1,492 @@
+--- a/TASKS.md
++++ b/TASKS.md
+@@ -1,4 +1,6 @@
+ # Aurora Viewer — task tracking
++- 🟡 Twilight workspace directory search (2026-12-06): People adds a Search tab for residents outside the roster. Map adds Places Search for public places outside saved landmarks. Both reuse the native directory forms, results and actions; centering a search result switches back to the map. Live grid validation pending.
++- 🟡 Twilight Photo Mode camera return (2026-12-06): the Photo shortcut records the camera mode before it gives up first person, and closing the photo tools restores that mode. Interactive validation pending.
+ - ✅ Ctrl+Shift+S opens the photo window and no longer closes it ([#4625](https://github.com/Aurora-Viewer/Aurora-Viewer/issues/4625); task `photo-shortcut-opens-4625`, 2026-11-23; [PR #4704](https://github.com/Aurora-Viewer/Aurora-Viewer/pull/4704); validated by the human in demo on 2026-11-23): `Action::PhotoWindow` toggled the window, so a second press closed it. The shortcut now opens it, or brings the open Legacy or Panel window forward and asks a fresh preview, like the "Take Snapshot" menu item (`Floater.Show` "snapshot", menu_viewer.xml) and LLFloaterSnapshot::onOpen (indra/newview/llfloatersnapshot.cpp); the menu's Photo entry, which shows that shortcut, does the same. The toolbar button stays a toggle, as the Legacy toolbar command is, and now toggles the Legacy-style window by its own id (a minimized one expands). The Aurora viewfinder, full screen with a live view and nothing to refresh, is still left by the key that entered it. Every opening of the window (toolbar included) asks a fresh preview.
+ - ✅ Script editor: a drag selection scrolls the source past its edge ([#4002](https://github.com/Aurora-Viewer/Aurora-Viewer/issues/4002); task `script-drag-autoscroll`, 2026-11-16): egui's text field only scrolls to the cursor on key presses, so a mouse drag could not select a script longer than the view. While the drag is past the top or bottom edge (left or right without word wrap), the editor scrolls, like `LLScrollContainer::autoScroll` (indra/llui/llscrollcontainer.cpp) in the Legacy Viewer; the rate starts at 260 px/s and gains 156 px/s each second up to 1040 px/s, the Legacy Viewer's text editor rates (200, +120, 800 px/s in `LLTextBase::LLTextBase`) made 30 % faster at the human's request (a visible difference, `ui/scripts/editing.rs::drag_autoscroll`). Validated by the human in demo mode on 2026-11-16 and again on 2026-11-22 after the rebase on main (`AURORA_DEMO_SCRIPTS=inventory`).
+   - ⬜ Later: notecards and the other long multi-line text fields likely have the same egui behaviour.
+--- a/crates/aurora-i18n/locales/en.ftl
++++ b/crates/aurora-i18n/locales/en.ftl
+@@ -16479,3 +16479,5 @@
+ twilight-limiter-sampling = Gathering frame timings…
+ twilight-limiter-unclear = No single bottleneck stands out in the measured frame timings.
+ twilight-limiter-no-gpu = Graphics card timings are unavailable. This estimate uses CPU timings only.
++
++twilight-map-places-search = Places Search
+--- a/crates/aurora-i18n/locales/fr.ftl
++++ b/crates/aurora-i18n/locales/fr.ftl
+@@ -16468,3 +16468,5 @@
+ twilight-first-person-tip = Vue subjective : { $key } ouvre l’inventaire. Maintenez { $pointer } pour libérer le pointeur. Les dialogues apparaissent au centre et restent accessibles sous la cloche.
+ twilight-first-person-tip-no-key = Vue subjective : maintenez { $pointer } pour libérer le pointeur. Les dialogues apparaissent au centre et restent accessibles sous la cloche.
+ twilight-first-person-later = Plus tard · garder sous la cloche
++
++twilight-map-places-search = Rechercher des lieux
+--- a/crates/aurora-i18n/locales/ja.ftl
++++ b/crates/aurora-i18n/locales/ja.ftl
+@@ -16319,3 +16319,5 @@
+ twilight-first-person-tip = 一人称視点では { $key } で持ち物を開き、{ $pointer } を押したままポインターを動かせます。ダイアログは中央に表示され、通知ベルから後で確認できます。
+ twilight-first-person-tip-no-key = 一人称視点では { $pointer } を押したままポインターを動かせます。ダイアログは中央に表示され、通知ベルから後で確認できます。
+ twilight-first-person-later = 後で · 通知に残す
++
++twilight-map-places-search = 場所を検索
+--- a/crates/aurora-viewer/src/app.rs
++++ b/crates/aurora-viewer/src/app.rs
+@@ -17719,7 +17719,7 @@
+     }
+ 
+     /// What the search window asked for.
+-    fn apply_search_actions(&mut self, ctx: &egui::Context, actions: Vec<ui::search::SearchAction>) {
++    fn apply_search_actions(&mut self, ctx: &egui::Context, actions: Vec<ui::search::SearchAction>, docked: bool) {
+         use ui::search::SearchAction;
+         let mut save = false;
+         for a in actions {
+@@ -17744,10 +17744,12 @@
+                 SearchAction::Teleport(g) => {
+                     self.world.map.track_location(g.x, g.y, g.z as f32, true);
+                     // FSLegacySearchActionOnTeleport
+-                    match self.settings.search.teleport_action {
+-                        1 => self.panels.search = false,
+-                        2 => ui::widgets::minimize_floater(ctx, ui::search::WINDOW),
+-                        _ => {}
++                    if !docked {
++                        match self.settings.search.teleport_action {
++                            1 => self.panels.search = false,
++                            2 => ui::widgets::minimize_floater(ctx, ui::search::WINDOW),
++                            _ => {}
++                        }
+                     }
+                 }
+                 SearchAction::SettingsChanged => save = true,
+@@ -17931,7 +17933,7 @@
+                 GroupAction::ExperienceProfile(experience) => self.world.experiences.open_profile(experience),
+             }
+         }
+-        self.apply_search_actions(ctx, search);
++        self.apply_search_actions(ctx, search, false);
+     }
+ 
+     /// toggleTeleportHistory (llviewermenu.cpp) without the standalone
+@@ -20510,6 +20512,7 @@
+                     now: self.radar_clock.elapsed().as_secs_f64(),
+                     pics: &self.avatar_pics,
+                 };
++                let mut people_search = Vec::new();
+                 let people = ui::people::people_window(
+                     &ctx,
+                     &p,
+@@ -20523,6 +20526,21 @@
+                         images: &self.ui_images,
+                     },
+                     &mut people_map,
++                    |ui, world| {
++                        let mut directory = ui::place_details::Ctx {
++                            p: &p,
++                            world,
++                            images: &self.ui_images,
++                            emoji: &mut self.emoji,
++                            want_names: &mut self.chat_ui.wanted_names,
++                            wanted_images: &mut self.place_images,
++                            want_groups: &mut self.place_groups,
++                        };
++                        self.search_ui.directory_body(
++                            ui, &mut directory, &self.avatar_pics, &mut self.settings.search,
++                            crate::world::search::Tab::People, &mut people_search,
++                        );
++                    },
+                     !self.settings.classic_people && !(self.demo && crate::demo::people::legacy()),
+                 );
+                 if self.settings.radar.alert_sounds != people_before.0.alert_sounds {
+@@ -20531,6 +20549,7 @@
+                 if people_before != (self.settings.radar.clone(), self.settings.friends_list.clone()) {
+                     self.settings.save();
+                 }
++                self.apply_search_actions(&ctx, people_search, true);
+                 for pa in people.into_iter().chain(contacts_people) {
+                     self.on_people_action(&ctx, pa, &mut a);
+                 }
+@@ -21552,7 +21571,7 @@
+                 };
+                 let group_acts = self.group_profile_ui.show(&ctx, &mut c, &group_env);
+                 self.panels.search = open;
+-                self.apply_search_actions(&ctx, search_acts);
++                self.apply_search_actions(&ctx, search_acts, false);
+                 self.apply_group_actions(&ctx, group_acts);
+                 let wanted = self.group_profile_ui.dialogs(&ctx, &p, &mut self.world, &self.ui_images);
+                 self.place_images.extend(wanted);
+@@ -21605,6 +21624,7 @@
+                     avatars: &self.avatar_pics,
+                 };
+                 self.worldmap_ui.history_zone = self.places_ui.demo_zone.unwrap_or(self.settings.tp_history_zone);
++                let mut places_search = Vec::new();
+                 let wm = self.worldmap_ui.show(
+                     &ctx,
+                     &p,
+@@ -21615,8 +21635,24 @@
+                     self.settings.world_map_style,
+                     &pictures,
+                     &mut open,
++                    |ui, world| {
++                        let mut directory = ui::place_details::Ctx {
++                            p: &p,
++                            world,
++                            images: &self.ui_images,
++                            emoji: &mut self.emoji,
++                            want_names: &mut self.chat_ui.wanted_names,
++                            wanted_images: &mut self.place_images,
++                            want_groups: &mut self.place_groups,
++                        };
++                        self.search_ui.directory_body(
++                            ui, &mut directory, &self.avatar_pics, &mut self.settings.search,
++                            crate::world::search::Tab::Places, &mut places_search,
++                        );
++                    },
+                 );
+                 self.panels.world_map = open;
++                self.apply_search_actions(&ctx, places_search, true);
+                 self.region_tracker_ui.show(
+                     &ctx,
+                     &p,
+--- a/crates/aurora-viewer/src/app/twilight.rs
++++ b/crates/aurora-viewer/src/app/twilight.rs
+@@ -406,10 +406,12 @@
+     /// code keeps its camera, lighting restoration and capture permissions.
+     pub(super) fn twilight_photo(&mut self) {
+         if !self.panels.snapshot {
+-            if self.camera.mouselook() {
+-                if self.rlva_refuses_shortcut(Action::Mouselook) {
+-                    return;
+-                }
++            let first_person = self.camera.mouselook();
++            if first_person && self.rlva_refuses_shortcut(Action::Mouselook) {
++                return;
++            }
++            self.snapshots.photo_mouselook_before.get_or_insert(first_person);
++            if first_person {
+                 self.toggle_mouselook();
+             }
+             self.twilight_stop_held_movement();
+--- a/crates/aurora-viewer/src/app/twilight_menu.rs
++++ b/crates/aurora-viewer/src/app/twilight_menu.rs
+@@ -119,7 +119,9 @@
+                     if request == 2 {
+                         if let Some(ui::twilight_workspace_layout::Detail::Person(id)) = ui::twilight_workspace_layout::target(&self.egui_ctx) {
+                             if self.people_ui.sheet != Some(id) { self.people_ui.open_sheet(id); }
+-                            if self.panels.people_tab == ui::people::TAB_GROUPS { self.panels.people_tab = ui::people::TAB_NEARBY; }
++                            if matches!(self.panels.people_tab, ui::people::TAB_GROUPS | ui::people::TAB_SEARCH) {
++                                self.panels.people_tab = ui::people::TAB_NEARBY;
++                            }
+                         }
+                     }
+                     self.twilight_select_screen(Some(request));
+--- a/crates/aurora-viewer/src/app/viewfinder.rs
++++ b/crates/aurora-viewer/src/app/viewfinder.rs
+@@ -110,7 +110,7 @@
+         self.camera_presets_demo(renderer.size());
+         if !self.in_world() {
+             self.snapshots.photo_mouselook_before = None;
+-        } else if self.photo_full_frame() {
++        } else if self.panels.snapshot {
+             self.snapshots.photo_mouselook_before.get_or_insert(self.camera.mouselook());
+         } else if let Some(first_person) = self.snapshots.photo_mouselook_before.take() {
+             if self.camera.free().is_some() && self.snapshots.free_flying && !self.director.free {
+--- a/crates/aurora-viewer/src/app/snapshot.rs
++++ b/crates/aurora-viewer/src/app/snapshot.rs
+@@ -281,6 +281,7 @@
+     /// The field of view before the viewfinder opened: its focal length
+     /// is the photo's, the view gets this back when it closes.
+     pub(super) fov_before: Option<f32>,
++    /// Camera mode before opening photo tools, saved before the shortcut frees the pointer.
+     pub(super) photo_mouselook_before: Option<bool>,
+     /// The shadow quality and ambient occlusion last given to the renderer
+     /// (`photo_render_settings`).
+--- a/crates/aurora-viewer/src/ui/search.rs
++++ b/crates/aurora-viewer/src/ui/search.rs
+@@ -660,38 +660,51 @@
+                 self.web_tab(ui, p, web);
+                 return;
+             }
+-            if self.form(ui, c, tab, settings, &mut actions)
+-                && let Some(request) = self.request(tab, settings)
+-            {
+-                actions.push(SearchAction::Find(request));
+-            }
+-            ui.add_space(6.0);
+-            let Some(list) = c.world.search.list(tab) else {
+-                return;
+-            };
+-            // list on the left, details on the right; land has more columns
+-            let body = Rect::from_min_max(ui.cursor().min, ui.max_rect().max);
+-            ui.allocate_rect(body, Sense::hover());
+-            let fraction = if tab == Tab::Land { 0.56 } else { 0.42 };
+-            let left_w = (body.width() * fraction).clamp(260.0, (body.width() - 300.0).max(260.0));
+-            let left = Rect::from_min_max(body.min, egui::pos2(body.left() + left_w, body.bottom()));
+-            let right = Rect::from_min_max(egui::pos2(left.right() + 10.0, body.top()), body.max);
+-            let mut list_ui = ui.new_child(
+-                egui::UiBuilder::new()
+-                    .id_salt(("search-list", self.tab))
+-                    .max_rect(left)
+-                    .layout(egui::Layout::top_down(egui::Align::Min)),
+-            );
+-            results(&mut list_ui, c, list, &mut actions);
+-            let mut detail_ui = ui.new_child(
+-                egui::UiBuilder::new()
+-                    .id_salt(("search-details", self.tab))
+-                    .max_rect(right)
+-                    .layout(egui::Layout::top_down(egui::Align::Min)),
+-            );
+-            details::show(&mut detail_ui, c, pics, &mut self.wanted_pics, list, &mut actions);
++            self.directory_body(ui, c, pics, settings, tab, &mut actions);
+         });
+         actions
++    }
++
++    /// Shared directory results for the Search floater and Twilight's workspace tabs.
++    pub(crate) fn directory_body(
++        &mut self,
++        ui: &mut egui::Ui,
++        c: &mut Ctx,
++        pics: &HashMap<Uuid, egui::TextureHandle>,
++        settings: &mut SearchSettings,
++        tab: Tab,
++        actions: &mut Vec<SearchAction>,
++    ) {
++        if self.form(ui, c, tab, settings, actions)
++            && let Some(request) = self.request(tab, settings)
++        {
++            actions.push(SearchAction::Find(request));
++        }
++        ui.add_space(6.0);
++        let Some(list) = c.world.search.list(tab) else {
++            return;
++        };
++        // list on the left, details on the right; land has more columns
++        let body = Rect::from_min_max(ui.cursor().min, ui.max_rect().max);
++        ui.allocate_rect(body, Sense::hover());
++        let fraction = if tab == Tab::Land { 0.56 } else { 0.42 };
++        let left_w = (body.width() * fraction).clamp(260.0, (body.width() - 300.0).max(260.0));
++        let left = Rect::from_min_max(body.min, egui::pos2(body.left() + left_w, body.bottom()));
++        let right = Rect::from_min_max(egui::pos2(left.right() + 10.0, body.top()), body.max);
++        let mut list_ui = ui.new_child(
++            egui::UiBuilder::new()
++                .id_salt(("search-list", tab.index()))
++                .max_rect(left)
++                .layout(egui::Layout::top_down(egui::Align::Min)),
++        );
++        results(&mut list_ui, c, list, actions);
++        let mut detail_ui = ui.new_child(
++            egui::UiBuilder::new()
++                .id_salt(("search-details", tab.index()))
++                .max_rect(right)
++                .layout(egui::Layout::top_down(egui::Align::Min)),
++        );
++        details::show(&mut detail_ui, c, pics, &mut self.wanted_pics, list, actions);
+     }
+ 
+     /// The form of a directory tab. Returns true when a search is asked
+--- a/crates/aurora-viewer/src/ui/people.rs
++++ b/crates/aurora-viewer/src/ui/people.rs
+@@ -46,6 +46,7 @@
+ pub(crate) const TAB_RECENT: u8 = 3;
+ pub(crate) const TAB_BLOCKED: u8 = 4;
+ pub(crate) const TAB_SETS: u8 = 5;
++pub(crate) const TAB_SEARCH: u8 = 6;
+ const AURORA_TABS: [u8; 6] = [TAB_NEARBY, TAB_FRIENDS, TAB_GROUPS, TAB_SETS, TAB_RECENT, TAB_BLOCKED];
+ 
+ /// Search every name with a trimmed, lowercase filter, independently of the
+@@ -463,10 +464,15 @@
+     contacts: ContactsParts,
+     // the mini-map renderer (LLNetMap in the Nearby tab)
+     map: &mut dyn FnMut(&mut egui::Ui, Vec2),
++    directory: impl FnOnce(&mut egui::Ui, &World),
+     // Aurora's look (`Settings::classic_people` off)
+     aurora: bool,
+ ) -> Vec<PeopleAction> {
+-    let aurora = aurora || super::twilight_screen::handles(ctx, WINDOW);
++    let twilight = super::twilight_screen::handles(ctx, WINDOW);
++    let aurora = aurora || twilight;
++    if !twilight && panels.people_tab == TAB_SEARCH {
++        panels.people_tab = TAB_FRIENDS;
++    }
+     let mut actions = Vec::new();
+     // (the sheet of a row names it: none either while @shownames makes the
+     // list anonymous)
+@@ -501,7 +507,12 @@
+     }
+     floater.show(ctx, p, &mut open, |ui| {
+         if aurora {
+-            panels.people_tab = aurora_tabs(ui, p, world, radar, panels.people_tab);
++            panels.people_tab = aurora_tabs(ui, p, world, radar, panels.people_tab, twilight);
++            super::twilight_workspace_layout::set_people_search(ui.ctx(), twilight && panels.people_tab == TAB_SEARCH);
++            if panels.people_tab == TAB_SEARCH {
++                directory(ui, world);
++                return;
++            }
+             if super::twilight_workspace_layout::people(ui.ctx()) {
+                 super::twilight_workspace_layout::set_group_mode(ui.ctx(), panels.people_tab == TAB_GROUPS);
+                 if panels.people_tab != TAB_GROUPS {
+@@ -667,13 +678,19 @@
+ /// The six tabs in pills, the open one's count in the accent; a window too
+ /// narrow for them all shows those around the open one, the others behind
+ /// "…". Returns the tab chosen.
+-fn aurora_tabs(ui: &mut egui::Ui, p: &Palette, world: &World, radar: &RadarData, mut tab: u8) -> u8 {
++fn aurora_tabs(ui: &mut egui::Ui, p: &Palette, world: &World, radar: &RadarData, mut tab: u8, twilight: bool) -> u8 {
++    let tabs = if twilight {
++        &[TAB_SEARCH, TAB_NEARBY, TAB_FRIENDS, TAB_GROUPS, TAB_SETS, TAB_RECENT, TAB_BLOCKED][..]
++    } else {
++        &AURORA_TABS[..]
++    };
+     let label = |t: u8| match t {
+         TAB_NEARBY => aurora_i18n::tr!("ui-people-near-you"),
+         TAB_FRIENDS => aurora_i18n::tr!("common-friends"),
+         TAB_GROUPS => aurora_i18n::tr!("common-groups"),
+         TAB_SETS => aurora_i18n::tr!("people-tab-sets"),
+         TAB_RECENT => aurora_i18n::tr!("common-recent"),
++        TAB_SEARCH => aurora_i18n::tr!("search-find"),
+         _ => aurora_i18n::tr!("common-blocked"),
+     };
+     // the icons of the People entries of the bars' menus
+@@ -683,6 +700,7 @@
+         TAB_GROUPS => "users-group",
+         TAB_SETS => "tags-filled",
+         TAB_RECENT => "history",
++        TAB_SEARCH => "search-filled",
+         _ => "ban",
+     };
+     let count = |t: u8| -> Option<usize> {
+@@ -697,17 +715,17 @@
+     };
+     let open = tab;
+     let counted = |t: u8| (t == open).then(|| count(t).map(|n| aurora_i18n::integer(n as i64))).flatten();
+-    let widths: Vec<f32> = AURORA_TABS
++    let widths: Vec<f32> = tabs
+         .iter()
+         .map(|t| pill_tab_width(ui, label(*t), counted(*t).as_deref()))
+         .collect();
+     let shown = tabs_shown(
+         &widths,
+-        AURORA_TABS.iter().position(|t| *t == tab).unwrap_or(0),
++        tabs.iter().position(|t| *t == tab).unwrap_or(0),
+         ui.available_width(),
+         pill_tab_width(ui, "…", None),
+     );
+-    let hidden: Vec<u8> = AURORA_TABS
++    let hidden: Vec<u8> = tabs
+         .iter()
+         .enumerate()
+         .filter(|(i, _)| !shown.contains(i))
+@@ -730,12 +748,12 @@
+             more(ui, &mut tab);
+         }
+         for i in shown.clone() {
+-            let t = AURORA_TABS[i];
++            let t = tabs[i];
+             if widgets::pill_tab(ui, p, "", label(t), counted(t), true, t == open, true).clicked() {
+                 tab = t;
+             }
+         }
+-        if !before && shown.end < AURORA_TABS.len() {
++        if !before && shown.end < tabs.len() {
+             more(ui, &mut tab);
+         }
+     });
+--- a/crates/aurora-viewer/src/ui/twilight_workspace_layout.rs
++++ b/crates/aurora-viewer/src/ui/twilight_workspace_layout.rs
+@@ -56,12 +56,17 @@
+     enabled(ctx) && profile_claimed(ctx, id)
+         && (active(ctx) != Some(2) || profile_id(id).map(Detail::Person) != target(ctx))
+ }
++pub(crate) fn set_people_search(ctx: &egui::Context, active: bool) {
++    ctx.data_mut(|d| d.insert_temp(Id::unique("twilight-people-search"), active));
++}
++
+ pub(crate) fn opened_profile(ctx: &egui::Context, id: &str) -> bool {
+     if !enabled(ctx) { return false; }
+     if !profile_claimed(ctx, id) { return false; }
+     let Some(id) = profile_id(id) else { return false; };
+     if target(ctx) != Some(Detail::Person(id)) { select(ctx, Detail::Person(id), 0); }
+-    if active(ctx) != Some(2) { super::twilight_screen::request(ctx, 2); }
++    let search = ctx.data(|d| d.get_temp::<bool>(Id::unique("twilight-people-search"))).unwrap_or_default();
++    if active(ctx) != Some(2) || search { super::twilight_screen::request(ctx, 2); }
+     true
+ }
+ pub(crate) fn opened_group(ctx: &egui::Context, id: Uuid) {
+--- a/crates/aurora-viewer/src/ui/worldmap/mod.rs
++++ b/crates/aurora-viewer/src/ui/worldmap/mod.rs
+@@ -182,11 +182,35 @@
+     /// Show on map, llMapDestination's BEACON_FOCUS_MAP, a followed friend:
+     /// centre on the place as soon as its region is known
+     /// (LLFloaterWorldMap autofocus, centerOnTarget).
+-    fn focus(&mut self, world: &mut World, cam: &MapCamera) {
++    fn focus(&mut self, ctx: &egui::Context, world: &mut World, cam: &MapCamera) {
+         if let Some((x, y)) = world.map.focus_target() {
+             world.map.focus_track = false;
++            ctx.data_mut(|d| d.remove::<bool>(egui::Id::unique(Self::PLACES_SEARCH_TAB)));
+             self.center_on(world, cam, x, y);
+         }
++    }
++
++    const PLACES_SEARCH_TAB: &'static str = "twilight-map-places-search";
++
++    fn places_search_tab(ui: &mut egui::Ui, p: &Palette) -> bool {
++        if !super::twilight_screen::handles(ui.ctx(), "worldmap") {
++            return false;
++        }
++        let id = egui::Id::unique(Self::PLACES_SEARCH_TAB);
++        let mut search = ui.ctx().data(|d| d.get_temp::<bool>(id)).unwrap_or_default();
++        ui.horizontal(|ui| {
++            for (selected, label) in [
++                (false, aurora_i18n::tr!("common-map")),
++                (true, aurora_i18n::tr!("twilight-map-places-search")),
++            ] {
++                if super::widgets::pill_tab(ui, p, "", label, None, false, search == selected, true).clicked() {
++                    search = selected;
++                }
++            }
++        });
++        ui.add_space(4.0);
++        ui.ctx().data_mut(|d| d.insert_temp(id, search));
++        search
+     }
+ 
+     #[allow(clippy::too_many_arguments)]
+@@ -201,6 +225,7 @@
+         style: WorldMapStyle,
+         pictures: &MapPictures,
+         open: &mut bool,
++        mut directory: impl FnMut(&mut egui::Ui, &World),
+     ) -> Vec<WorldMapAction> {
+         let mut actions = Vec::new();
+         // RlvUIEnabler::onToggleShowWorldMap (rlvui.cpp) closes the floater
+@@ -227,7 +252,7 @@
+             self.target_zoom = self.zoom;
+             world.map.reload_items(false);
+         }
+-        self.focus(world, cam);
++        self.focus(ctx, world, cam);
+         let screen = ctx.content_rect();
+         if self.demo_style.unwrap_or(style) == WorldMapStyle::Aurora {
+             // the mockup's window: a map twice the side panel layout's
+@@ -238,6 +263,10 @@
+                     "ui-worldmap-click-place-marker-double-click-teleport-wheel-zoom-drag"
+                 ))
+                 .show(ctx, p, open, |ui| {
++                    if Self::places_search_tab(ui, p) {
++                        directory(ui, world);
++                        return;
++                    }
+                     self.full_frame(ui, p, world, tiles, cam, opts, pictures, &mut actions);
+                 });
+             return actions;
+@@ -257,6 +286,10 @@
+             // The body is laid out in the window's rect instead.
+             .steady_size()
+             .show(ctx, p, open, |ui| {
++                if Self::places_search_tab(ui, p) {
++                    directory(ui, world);
++                    return;
++                }
+                 let avail = ui.available_size();
+                 let gap = ui.spacing().item_spacing.x;
+                 ui.horizontal_top(|ui| {

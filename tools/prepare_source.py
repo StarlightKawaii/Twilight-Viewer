@@ -572,6 +572,16 @@ def prepare(source: Path, verify_git: bool = True, cargo_home: Path | None = Non
         dest = source / path
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(data)
+    directory_patch = ROOT / "overlay/workspace-directory-photo.patch"
+    subprocess.run(
+        ["patch", "--batch", "--forward", "--fuzz=0", "-p1", "-i", str(directory_patch)],
+        cwd=source, check=True,
+    )
+    for line in directory_patch.read_text().splitlines():
+        if line.startswith("+++ b/"):
+            path = line.removeprefix("+++ b/")
+            changes[path] = (source / path).read_bytes()
+
     # Generate a separate product mark; do not ship the upstream wolf as ours.
     sys.path.insert(0, str(ROOT / "tools"))
     from brand_icon import write_brand
