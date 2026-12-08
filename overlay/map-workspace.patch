@@ -13,7 +13,7 @@
 +- [ ] Verify parcel counts, map markers and friend permissions in-world on Mac and Windows.
 --- a/crates/aurora-i18n/locales/en.ftl
 +++ b/crates/aurora-i18n/locales/en.ftl
-@@ -16481,3 +16481,9 @@
+@@ -16481,3 +16481,10 @@
  twilight-limiter-no-gpu = Graphics card timings are unavailable. This estimate uses CPU timings only.
  
  twilight-map-places-search = Places Search
@@ -21,11 +21,12 @@
 +twilight-map-layers = Map layers
 +twilight-map-prims = Regular prims
 +twilight-map-local-layers = Zoom in to see parcel lines and objects received by your viewer.
-+twilight-map-land-impact = { $name } · Land impact { $used } / { $capacity }
++twilight-map-land-impact = Land impact { $used } / { $capacity }
 +twilight-map-land-unavailable = Parcel land impact unavailable for this location.
++twilight-map-parcel-loading = Getting parcel details…
 --- a/crates/aurora-i18n/locales/fr.ftl
 +++ b/crates/aurora-i18n/locales/fr.ftl
-@@ -16470,3 +16470,9 @@
+@@ -16470,3 +16470,10 @@
  twilight-first-person-later = Plus tard · garder sous la cloche
  
  twilight-map-places-search = Rechercher des lieux
@@ -33,11 +34,12 @@
 +twilight-map-layers = Calques de la carte
 +twilight-map-prims = Prims ordinaires
 +twilight-map-local-layers = Zoomez pour voir les limites des parcelles et les objets reçus par votre viewer.
-+twilight-map-land-impact = { $name } · Impact sur le terrain { $used } / { $capacity }
++twilight-map-land-impact = Impact sur le terrain { $used } / { $capacity }
 +twilight-map-land-unavailable = Impact sur le terrain indisponible pour cet emplacement.
++twilight-map-parcel-loading = Chargement des détails de la parcelle…
 --- a/crates/aurora-i18n/locales/ja.ftl
 +++ b/crates/aurora-i18n/locales/ja.ftl
-@@ -16321,3 +16321,9 @@
+@@ -16321,3 +16321,10 @@
  twilight-first-person-later = 後で · 通知に残す
  
  twilight-map-places-search = 場所を検索
@@ -45,8 +47,9 @@
 +twilight-map-layers = マップのレイヤー
 +twilight-map-prims = 通常のプリム
 +twilight-map-local-layers = 拡大すると区画の境界線とビューアが受信したオブジェクトが表示されます。
-+twilight-map-land-impact = { $name } · 土地への影響 { $used } / { $capacity }
++twilight-map-land-impact = 土地への影響 { $used } / { $capacity }
 +twilight-map-land-unavailable = この場所の土地への影響は表示できません。
++twilight-map-parcel-loading = 区画情報を取得中…
 --- a/crates/aurora-viewer/src/app.rs
 +++ b/crates/aurora-viewer/src/app.rs
 @@ -4404,7 +4404,7 @@
@@ -709,7 +712,7 @@
  }
  
  /// Pictures the full-frame map shows, by id: inventory thumbnails
-@@ -185,32 +195,48 @@
+@@ -185,32 +195,45 @@
      fn focus(&mut self, ctx: &egui::Context, world: &mut World, cam: &MapCamera) {
          if let Some((x, y)) = world.map.focus_target() {
              world.map.focus_track = false;
@@ -741,7 +744,7 @@
 +        ctx.data(|d| d.get_temp::<MapTab>(egui::Id::unique(Self::MAP_TAB))) == Some(MapTab::AreaSearch)
 +    }
 +
-+    fn workspace_tabs(ui: &mut egui::Ui, p: &Palette, world: &World, opts: &mut MapSettings, actions: &mut Vec<WorldMapAction>) -> MapTab {
++    fn workspace_tabs(ui: &mut egui::Ui, p: &Palette, world: &World, opts: &mut MapSettings) -> MapTab {
 +        let id = egui::Id::unique(Self::MAP_TAB);
 +        let search_allowed = !world.rlva.has("showloc");
 +        let mut selected = ui.ctx().data(|d| d.get_temp::<MapTab>(id)).unwrap_or_default();
@@ -759,14 +762,11 @@
 +                if widgets::pill_tab(ui, p, "", label, None, false, selected == tab, tab != MapTab::AreaSearch || search_allowed).clicked() {
 +                    selected = tab;
                  }
-             }
++            }
 +            if selected == MapTab::Map && search_allowed {
 +                layers::controls(ui, &mut opts.world_layers);
-+            }
+             }
          });
-+        if selected == MapTab::Map && search_allowed {
-+            layers::parcel_status(ui, world, actions);
-+        }
          ui.add_space(4.0);
 -        ui.ctx().data_mut(|d| d.insert_temp(id, search));
 -        search
@@ -775,7 +775,7 @@
      }
  
      #[allow(clippy::too_many_arguments)]
-@@ -225,7 +251,7 @@
+@@ -225,7 +248,7 @@
          style: WorldMapStyle,
          pictures: &MapPictures,
          open: &mut bool,
@@ -784,31 +784,39 @@
      ) -> Vec<WorldMapAction> {
          let mut actions = Vec::new();
          // RlvUIEnabler::onToggleShowWorldMap (rlvui.cpp) closes the floater
-@@ -263,8 +289,9 @@
+@@ -263,8 +286,9 @@
                      "ui-worldmap-click-place-marker-double-click-teleport-wheel-zoom-drag"
                  ))
                  .show(ctx, p, open, |ui| {
 -                    if Self::places_search_tab(ui, p) {
 -                        directory(ui, world);
-+                    let tab = Self::workspace_tabs(ui, p, world, opts, &mut actions);
++                    let tab = Self::workspace_tabs(ui, p, world, opts);
 +                    if tab != MapTab::Map {
 +                        directory(ui, world, tab == MapTab::AreaSearch);
                          return;
                      }
                      self.full_frame(ui, p, world, tiles, cam, opts, pictures, &mut actions);
-@@ -286,8 +313,9 @@
+@@ -286,8 +310,9 @@
              // The body is laid out in the window's rect instead.
              .steady_size()
              .show(ctx, p, open, |ui| {
 -                if Self::places_search_tab(ui, p) {
 -                    directory(ui, world);
-+                let tab = Self::workspace_tabs(ui, p, world, opts, &mut actions);
++                let tab = Self::workspace_tabs(ui, p, world, opts);
 +                if tab != MapTab::Map {
 +                    directory(ui, world, tab == MapTab::AreaSearch);
                      return;
                  }
                  let avail = ui.available_size();
-@@ -407,6 +435,9 @@
+@@ -331,6 +356,7 @@
+         opts: &mut MapSettings,
+         size: Vec2,
+         full_frame: Option<&[overlay::Pin<'_>]>,
++        actions: &mut Vec<WorldMapAction>,
+     ) -> MapInput {
+         // the full-frame layout: its labels, and the landmarks as pins
+         let aurora = full_frame.is_some();
+@@ -407,6 +433,9 @@
              }
          }
          self.tiles_complete = draw_level(&painter, tiles, &view, gmin, gmax, level, true);
@@ -818,7 +826,48 @@
  
          // --- regions: down ones, labels, people counts ---
          let my_sim = {
-@@ -857,6 +888,7 @@
+@@ -665,13 +694,15 @@
+         let pin_at = |m: Pos2| pin_hits.iter().rev().find(|h| h.0.distance(m) < ITEM_PICK + 2.0).map(|h| h.1);
+         if let Some(m) = pointer.filter(|_| !resp.dragged()) {
+             let item = hits.iter().find(|h| h.0.distance(m) < ITEM_PICK).copied();
+-            let text = if let Some(i) = pin_at(m) {
++            let pin = pin_at(m);
++            let over_marker = pin.is_some() || item.is_some();
++            let global = view.to_global(m);
++            let text = if let Some(i) = pin {
+                 Some(pins[i].name.to_owned())
+             } else if let Some((_, kind, i)) = item {
+                 world_ref_items(&world.map.items, item_type(kind), i).map(|it| item_tooltip_of(it, kind))
+             } else {
+-                let g = view.to_global(m);
+-                world.map.sim_at_global(g.0, g.1).map(|(key, s)| {
++                world.map.sim_at_global(global.0, global.1).map(|(key, s)| {
+                     let name = if world.rlva.has("showloc") {
+                         aurora_i18n::tr!("rlva-hidden-region")
+                     } else {
+@@ -693,8 +724,19 @@
+                     t
+                 })
+             };
+-            if let Some(t) = text {
+-                resp.clone().on_hover_text_at_pointer(t);
++            let parcel_at = (!over_marker && info && !world.rlva.has("showloc"))
++                .then(|| crate::ui::land::LandUi::region_at_global(world, global.0, global.1))
++                .flatten();
++            if parcel_at.is_some() || text.is_some() {
++                resp.clone().on_hover_ui_at_pointer(|ui| {
++                    ui.set_max_width(280.0);
++                    if let Some((handle, local, _)) = parcel_at {
++                        layers::parcel_hover(ui, world, handle, local, actions);
++                    }
++                    if let Some(context) = text {
++                        ui.label(context);
++                    }
++                });
+             }
+         }
+ 
+@@ -857,6 +899,7 @@
              widgets::divider(ui, p);
          };
          self.twilight_favorites_side(ui, p, world, cam);
@@ -826,7 +875,7 @@
          let level = scale_to_level(256.0 * self.zoom.exp2());
          heading(ui, aurora_i18n::tr!("ui-worldmap-legend"));
          ui.horizontal(|ui| {
-@@ -975,6 +1007,8 @@
+@@ -975,6 +1018,8 @@
                      let sel = self.landmark.as_ref().is_some_and(|c| c.0 == l.0);
                      if ui.selectable_label(sel, &l.2).clicked() {
                          world.map.clear_track();
@@ -835,7 +884,7 @@
                          self.landmark = Some(l);
                      }
                  }
-@@ -1796,6 +1830,7 @@
+@@ -1796,6 +1841,7 @@
                  style,
                  &pictures,
                  &mut open,
@@ -843,7 +892,7 @@
              );
          }
      }
-@@ -2038,6 +2073,7 @@
+@@ -2038,6 +2084,7 @@
                          self.style,
                          &pictures,
                          &mut open,
@@ -851,7 +900,7 @@
                      );
                  },
              );
-@@ -2141,6 +2177,7 @@
+@@ -2141,6 +2188,7 @@
                  WorldMapStyle::Legacy,
                  &pictures,
                  &mut open,
@@ -859,7 +908,7 @@
              );
          });
          assert!(!open, "the window closes whoever opened it");
-@@ -2166,6 +2203,7 @@
+@@ -2166,6 +2214,7 @@
                  WorldMapStyle::Legacy,
                  &pictures,
                  &mut open,
@@ -878,6 +927,15 @@
      /// Each panel's size last frame (they are placed from it), and their
      /// rectangles, which keep the map from taking their clicks.
      sizes: HashMap<&'static str, Vec2>,
+@@ -642,7 +642,7 @@
+             } else {
+                 Vec::new()
+             };
+-            let input = self.map(ui, p, world, tiles, cam, opts, size, Some(&pins));
++            let input = self.map(ui, p, world, tiles, cam, opts, size, Some(&pins), actions);
+             (input.touched, input.dragging, input.pin.map(|(i, double)| (pins[i].index, double)))
+         };
+         self.ov.landmarks = list;
 @@ -772,7 +772,7 @@
                  world.map.track_avatar(id, &name);
              }
@@ -905,10 +963,21 @@
  // Twilight keeps favorite places visible in the traditional map side panel.
  impl WorldMapUi {
      #[allow(clippy::too_many_arguments)]
-@@ -2266,6 +2277,34 @@
+@@ -2245,7 +2256,7 @@
+         self.want_landmark_folders(&world.inventory);
+         let list = std::mem::take(&mut self.ov.landmarks);
+         let pins = if opts.world_landmarks { list.pins_filtered(&mut world.landmarks, true) } else { Vec::new() };
+-        let input = self.map(ui, p, world, tiles, cam, opts, size, Some(&pins));
++        let input = self.map(ui, p, world, tiles, cam, opts, size, Some(&pins), actions);
+         let picked = input.pin.map(|(i, double)| (pins[i].index, double));
+         if std::env::var("AURORA_DEMO").as_deref() == Ok("1")
+             && std::env::var_os("TWILIGHT_FAVORITES_CHECK").is_some() {
+@@ -2264,6 +2275,34 @@
+             }
+         }
          self.follow_landmark(world, cam);
-     }
- 
++    }
++
 +    pub(super) fn twilight_history_side(&mut self, ui: &mut egui::Ui, world: &mut World) {
 +        if world.rlva.has("showloc") {
 +            return;
@@ -935,22 +1004,21 @@
 +                }
 +            }
 +        });
-+    }
-+
+     }
+ 
      pub(super) fn twilight_favorites_side(&mut self, ui: &mut egui::Ui, p: &Palette, world: &mut World, cam: &MapCamera) {
-         ui.label(egui::RichText::new(aurora_i18n::tr!("common-favorites")).strong().color(p.amber));
-         let mut chosen = None;
 --- /dev/null
 +++ b/crates/aurora-viewer/src/ui/worldmap/layers.rs
-@@ -0,0 +1,141 @@
+@@ -0,0 +1,157 @@
 +//! Local simulator data drawn over the world map tiles.
 +use super::WorldMapAction;
 +use crate::build::edits::{FLAGS_TEMPORARY_ON_REZ, FLAGS_USE_PHYSICS};
 +use crate::settings::WorldMapLayers;
-+use crate::ui::{land::LandUi, minimap::View};
++use crate::ui::minimap::View;
 +use crate::world::World;
++use aurora_net::RegionHandle;
 +use egui::{Color32, Painter, Rect, Shape, Stroke};
-+use glam::DVec3;
++use glam::{DVec3, Vec3};
 +
 +const PRIM: Color32 = Color32::from_rgb(220, 201, 255);
 +const TEMP: Color32 = Color32::from_rgb(255, 204, 101);
@@ -970,43 +1038,58 @@
 +    });
 +}
 +
-+pub(super) fn parcel_status(ui: &mut egui::Ui, world: &World, actions: &mut Vec<WorldMapAction>) {
-+    let point = match world.map.track.as_ref() {
-+        Some(track) if !track.invalid => DVec3::new(track.x, track.y, f64::from(track.z)),
-+        Some(_) => return,
-+        None => {
-+            let Some(global) = world.agent_global() else {
-+                return;
-+            };
-+            global
-+        }
-+    };
-+    let Some((handle, local, _)) = LandUi::region_at_global(world, point.x, point.y) else {
-+        ui.small(aurora_i18n::tr!("twilight-map-land-unavailable"));
-+        return;
-+    };
++pub(super) fn parcel_hover(ui: &mut egui::Ui, world: &World, handle: RegionHandle, local: Vec3, actions: &mut Vec<WorldMapAction>) {
 +    let origin = aurora_net::handle_to_origin(handle);
++    let point = DVec3::new(
++        f64::from(origin.0) + f64::from(local.x),
++        f64::from(origin.1) + f64::from(local.y),
++        0.0,
++    );
 +    let cached = world.land.seen_parcels.iter().rev().find_map(|(region, parcel)| {
 +        (*region == handle && crate::world::landmarks::in_parcel(&parcel.bitmap, origin, point)).then_some(parcel.as_ref())
 +    });
 +    let Some(parcel) = world.known_parcel_at(handle, local, cached) else {
 +        actions.push(WorldMapAction::ParcelStats(handle, local));
-+        ui.small(aurora_i18n::tr!("twilight-map-land-unavailable"));
++        ui.label(aurora_i18n::tr!("twilight-map-parcel-loading"));
 +        return;
 +    };
++    let name = parcel.name.trim();
++    ui.label(
++        egui::RichText::new(if name.is_empty() {
++            aurora_i18n::tr!("common-unnamed")
++        } else {
++            name
++        })
++        .size(16.0)
++        .strong(),
++    );
++    if parcel.area > 0 {
++        ui.label(format!("{} {} m²", aurora_i18n::tr!("common-area"), parcel.area));
++    }
 +    let mut capacity = (parcel.max_prims as f32 * parcel.prim_bonus).round() as i32;
 +    if let Some(region) = world.regions.get(&handle).filter(|r| r.max_tasks > 0) {
 +        capacity = capacity.min(region.max_tasks as i32);
 +    }
 +    if capacity > 0 && parcel.total_prims >= 0 {
-+        ui.small(aurora_i18n::tr!(
-+            "twilight-map-land-impact",
-+            name = parcel.name.as_str(),
-+            used = parcel.total_prims,
-+            capacity = capacity,
-+        ));
++        ui.label(
++            egui::RichText::new(aurora_i18n::tr!(
++                "twilight-map-land-impact",
++                used = parcel.total_prims,
++                capacity = capacity,
++            ))
++            .strong(),
++        );
 +    } else {
-+        ui.small(aurora_i18n::tr!("twilight-map-land-unavailable"));
++        ui.label(aurora_i18n::tr!("twilight-map-land-unavailable"));
++    }
++    let description = parcel.desc.trim();
++    if !description.is_empty() {
++        let mut chars = description.chars();
++        let mut preview: String = chars.by_ref().take(200).collect();
++        if chars.next().is_some() {
++            preview.push('…');
++        }
++        ui.label(preview);
 +    }
 +}
 +
