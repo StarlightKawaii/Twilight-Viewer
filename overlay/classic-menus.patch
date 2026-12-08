@@ -1,0 +1,394 @@
+--- a/crates/aurora-viewer/src/ui/bars.rs
++++ b/crates/aurora-viewer/src/ui/bars.rs
+@@ -9,6 +9,7 @@
+ pub mod dock;
+ pub mod favorites;
+ mod graphics;
++mod classic;
+ mod twilight;
+ pub mod islands;
+ mod location_suggest;
+@@ -956,7 +957,11 @@
+ /// (without "Advanced" unless `advanced`). An entry carries the icon its
+ /// function has in the bottom toolbar and in the world menus.
+ fn main_menus(ui:&mut egui::Ui,p:&Palette,panels:&mut Panels,st:&StatusInfo,action:&mut BarAction,_advanced:bool) {
+-    twilight::tree(ui,p,panels,st,action);
++    if super::skin::classic_active(ui.ctx()) {
++        classic::tree(ui, p, panels, st, action);
++    } else {
++        twilight::tree(ui,p,panels,st,action);
++    }
+ }
+ 
+ 
+@@ -1640,7 +1645,11 @@
+     let mut audio_action = super::audio::AudioAction::None;
+     let mut glass = None;
+     egui::Panel::top("twilight-workflows").frame(bar_frame(p)).exact_size(34.0).show(ui,|ui| {
+-        twilight::toolbar(ui,p,panels,st,&mut action);
++        if super::skin::classic_active(ui.ctx()) {
++            classic::toolbar(ui, p, panels, st, &mut action);
++        } else {
++            twilight::toolbar(ui,p,panels,st,&mut action);
++        }
+     });
+     let bar = egui::Panel::top("nav_bar")
+         .frame(bar_frame(p))
+--- /dev/null
++++ b/crates/aurora-viewer/src/ui/bars/classic.rs
+@@ -0,0 +1,194 @@
++//! Classic menu organization using Twilight's existing action handlers.
++use super::*;
++
++#[derive(Clone, Copy)]
++enum Group {
++    Avatar,
++    Comm,
++    World,
++    Build,
++    Content,
++    Help,
++}
++
++impl Group {
++    const ALL: [Self; 6] = [Self::Avatar, Self::Comm, Self::World, Self::Build, Self::Content, Self::Help];
++
++    fn label(self) -> &'static str {
++        use aurora_i18n::tr;
++        match self {
++            Self::Avatar => tr!("twilight-classic-avatar"),
++            Self::Comm => tr!("twilight-classic-comm"),
++            Self::World => tr!("twilight-classic-world"),
++            Self::Build => tr!("twilight-classic-build"),
++            Self::Content => tr!("twilight-classic-content"),
++            Self::Help => tr!("twilight-classic-help"),
++        }
++    }
++}
++
++pub(super) fn toolbar(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusInfo, out: &mut BarAction) {
++    ui.horizontal_centered(|ui| {
++        for group in Group::ALL {
++            menu::button(ui, p, egui::Button::new(group.label()), |ui| body(ui, p, panels, st, out, group));
++        }
++    });
++}
++
++pub(super) fn tree(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusInfo, out: &mut BarAction) {
++    for group in Group::ALL {
++        menu::submenu(ui, p, "", group.label(), true, |ui| body(ui, p, panels, st, out, group));
++    }
++}
++
++fn commands(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, out: &mut BarAction, ids: &[&'static str]) {
++    for &id in ids {
++        if menu::command(ui, p, id) {
++            *out = run_command(ui.ctx(), id, panels);
++        }
++    }
++}
++
++fn body(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusInfo, out: &mut BarAction, group: Group) {
++    use crate::ui::options::Page;
++    use aurora_i18n::tr;
++    ui.set_min_width(210.0);
++    match group {
++        Group::Avatar => {
++            commands(
++                ui,
++                p,
++                panels,
++                out,
++                &[
++                    "marketplacelistings",
++                    "buy_currency",
++                    "inventory",
++                    "inventory_dual",
++                    "wearable_favorites",
++                    "picks",
++                    "experiences",
++                    "profile",
++                    "appearance",
++                ],
++            );
++            menu::separator(ui, p);
++            commands(
++                ui,
++                p,
++                panels,
++                out,
++                &[
++                    "move",
++                    "view",
++                    "mouselook",
++                    "snapshot",
++                    "360capture",
++                    "money_tracker",
++                    "pose_stand",
++                    "poser",
++                ],
++            );
++            menu::separator(ui, p);
++            if menu::command(ui, p, "preferences") {
++                *out = BarAction::TwilightSettings(Page::Avatars, 0);
++            }
++            commands(ui, p, panels, out, &["huds", "hide_interface"]);
++            if menu::item(ui, p, "power", tr!("twilight-classic-quit")) {
++                *out = BarAction::Quit;
++            }
++        }
++        Group::Comm => {
++            status_menu_body(ui, p, st.status, out);
++            menu::separator(ui, p);
++            commands(ui, p, panels, out, &["friends", "contact_sets"]);
++            if menu::item(ui, p, "users-group", tr!("common-groups")) {
++                super::super::widgets::open_floater(ui.ctx(), "people", &mut panels.people);
++                panels.people_tab = super::super::people::TAB_GROUPS;
++            }
++            commands(
++                ui,
++                p,
++                panels,
++                out,
++                &[
++                    "defaultchatbar",
++                    "people",
++                    "conversations",
++                    "omnifilter",
++                    "gestures",
++                    "conversation_log",
++                    "voice",
++                    "block_list",
++                ],
++            );
++        }
++        Group::World => {
++            commands(
++                ui,
++                p,
++                panels,
++                out,
++                &[
++                    "resync_animations",
++                    "radar",
++                    "teleport_history",
++                    "places",
++                    "destinations",
++                    "minimap",
++                    "worldmap",
++                    "regiontracker",
++                    "landmark_here",
++                    "aboutland",
++                    "regioninfo",
++                ],
++            );
++            if menu::item_if(ui, p, "home-filled", tr!("twilight-classic-set-home"), st.home_entry) {
++                *out = BarAction::SetHome;
++            }
++            commands(ui, p, panels, out, &["home", "myenvironments", "phototools"]);
++            menu::separator(ui, p);
++            commands(ui, p, panels, out, &["areasearch", "soundexplorer", "assetblacklist", "RFO"]);
++        }
++        Group::Build => {
++            commands(
++                ui,
++                p,
++                panels,
++                out,
++                &[
++                    "build",
++                    "build_edit",
++                    "build_create",
++                    "build_land",
++                    "edit_particles",
++                    "import",
++                    "blender_live",
++                ],
++            );
++            menu::separator(ui, p);
++            commands(ui, p, panels, out, &["twilight_assets", "twilight_scripts"]);
++        }
++        Group::Content => {
++            commands(
++                ui,
++                p,
++                panels,
++                out,
++                &["search", "marketplacelistings", "texture_library", "webbrowser"],
++            );
++            if menu::item(ui, p, "info-circle", tr!("twilight-classic-message-of-day")) {
++                *out = BarAction::MessageOfTheDay;
++            }
++        }
++        Group::Help => {
++            commands(ui, p, panels, out, &["gridstatus", "reporter", "performance"]);
++            if menu::item(ui, p, "keyboard", tr!("twilight-classic-shortcuts")) {
++                *out = BarAction::TwilightSettings(Page::Shortcuts, 0);
++            }
++            if menu::item(ui, p, "info-circle", tr!("twilight-classic-about")) {
++                panels.about = true;
++            }
++        }
++    }
++}
+--- a/crates/aurora-viewer/src/ui/options.rs
++++ b/crates/aurora-viewer/src/ui/options.rs
+@@ -1927,7 +1927,7 @@
+     side: Rect,
+     now: f64,
+ ) {
+-    let _ = (s, d, r, now);
++    let _ = (d, r, now);
+     // the column of the Conversations workspace: the bar's colour at 75 %,
+     // a hairline at its right
+     let corner = ui.visuals().window_corner_radius;
+@@ -1992,7 +1992,11 @@
+                 st.modified_view = true;
+                 st.cancel_capture();
+             }
+-            twilight_navigation::entries(ui,p,st,searching);
++            if s.interface_preset == crate::settings::InterfacePreset::FirestormStyle {
++                twilight_navigation::classic_entries(ui, p, st, searching);
++            } else {
++                twilight_navigation::entries(ui,p,st,searching);
++            }
+             ui.add_space(8.0);
+         });
+ }
+--- a/crates/aurora-viewer/src/ui/options/twilight_navigation.rs
++++ b/crates/aurora-viewer/src/ui/options/twilight_navigation.rs
+@@ -35,3 +35,55 @@
+         ui.add_space(3.0);
+     }
+ }
++
++/// Put the real preferences in the places a classic-viewer user expects.
++pub(super) fn classic_entries(ui: &mut egui::Ui, p: &Palette, st: &mut OptionsUi, searching: bool) {
++    use aurora_i18n::tr;
++    use Page::*;
++    if searching {
++        for page in Page::ALL {
++            if st.counts.hits(page) > 0
++                && super::super::widgets::navigation_beside(ui, p, "", page.name(), false, 0.0).clicked()
++            {
++                st.open(page, 0);
++            }
++        }
++        return;
++    }
++    let groups: &[(&str, &[(Page, usize)])] = &[
++        (tr!("common-general"), &[(Avatars, 0)]),
++        (tr!("common-chat"), &[(Chat, 0)]),
++        (tr!("twilight-classic-colors"), &[(Appearance, 0)]),
++        (Graphics.name(), &[(Graphics, 0)]),
++        (tr!("twilight-classic-sound-media"), &[(Sound, 0), (Media, 0)]),
++        (tr!("twilight-classic-network-files"), &[(Network, 0), (Inventory, 0)]),
++        (tr!("twilight-classic-move-view"), &[(Camera, 0), (Vr, 0)]),
++        (tr!("ui-options-controls"), &[(Controls, 0), (Shortcuts, 0)]),
++        (GameControls.name(), &[(GameControls, 0), (Gamepad, 0)]),
++        (tr!("ui-options-aurora-notifications"), &[(Chat, 1), (Confirmations, 0)]),
++        (Privacy.name(), &[(Privacy, 0), (Protections, 0)]),
++        (tr!("common-advanced"), &[(System, 0), (Commands, 0), (Rlva, 0)]),
++        (tr!("twilight-classic-ui"), &[(Layout, 0), (Accessibility, 0)]),
++        (tr!("twilight-login-interface-twilight"), &[(Maps, 0), (Build, 0), (Fun, 0)]),
++    ];
++    for &(label, pages) in groups {
++        let active = !st.modified_view && pages.iter().any(|&(page, tab)| {
++            page == st.page && (page != Chat || (st.tab == 1) == (tab == 1))
++        });
++        if super::super::widgets::navigation_beside(ui, p, "", label, active, 0.0).clicked() {
++            let (page, tab) = pages[0];
++            st.open(page, tab);
++        }
++        if active && pages.len() > 1 {
++            for &(page, tab) in pages {
++                ui.horizontal(|ui| {
++                    ui.add_space(12.0);
++                    let label = if page == Chat { tr!("ui-options-aurora-notifications") } else { page.name() };
++                    if ui.selectable_label(st.page == page, label).clicked() {
++                        st.open(page, tab);
++                    }
++                });
++            }
++        }
++    }
++}
+--- a/crates/aurora-viewer/src/ui/skin.rs
++++ b/crates/aurora-viewer/src/ui/skin.rs
+@@ -125,6 +125,10 @@
+         }),
+         Err(_) => T::default(),
+     }
++}
++
++pub(super) fn classic_active(ctx: &egui::Context) -> bool {
++    ctx.data(|data| data.get_temp::<bool>(egui::Id::unique("twilight-classic-skin")).unwrap_or(false))
+ }
+ 
+ fn default_theme(name: &str) -> Theme {
+--- a/crates/aurora-i18n/locales/en.ftl
++++ b/crates/aurora-i18n/locales/en.ftl
+@@ -16492,3 +16492,19 @@
+ twilight-login-interface-twilight = Twilight GUI
+ twilight-login-interface-classic = Firestorm-style GUI
+ twilight-login-interface-help = Choose a starting layout. You can change individual Twilight features in Settings.
++twilight-classic-avatar = Avatar
++twilight-classic-comm = Comm
++twilight-classic-world = World
++twilight-classic-build = Build
++twilight-classic-content = Content
++twilight-classic-help = Help
++twilight-classic-quit = Quit Twilight Viewer
++twilight-classic-set-home = Set Home to Here
++twilight-classic-message-of-day = Message of the Day
++twilight-classic-shortcuts = Keyboard Shortcuts
++twilight-classic-about = About Twilight Viewer
++twilight-classic-colors = Colors
++twilight-classic-sound-media = Sound & Media
++twilight-classic-network-files = Network & Files
++twilight-classic-move-view = Move & View
++twilight-classic-ui = User Interface
+--- a/crates/aurora-i18n/locales/fr.ftl
++++ b/crates/aurora-i18n/locales/fr.ftl
+@@ -16481,3 +16481,19 @@
+ twilight-login-interface-twilight = Interface Twilight
+ twilight-login-interface-classic = Interface de style Firestorm
+ twilight-login-interface-help = Choisissez une disposition de départ. Vous pouvez régler les fonctions Twilight dans les paramètres.
++twilight-classic-avatar = Avatar
++twilight-classic-comm = Communication
++twilight-classic-world = Monde
++twilight-classic-build = Construction
++twilight-classic-content = Contenu
++twilight-classic-help = Aide
++twilight-classic-quit = Quitter Twilight Viewer
++twilight-classic-set-home = Définir cet endroit comme domicile
++twilight-classic-message-of-day = Message du jour
++twilight-classic-shortcuts = Raccourcis clavier
++twilight-classic-about = À propos de Twilight Viewer
++twilight-classic-colors = Couleurs
++twilight-classic-sound-media = Son et médias
++twilight-classic-network-files = Réseau et fichiers
++twilight-classic-move-view = Déplacement et vue
++twilight-classic-ui = Interface utilisateur
+--- a/crates/aurora-i18n/locales/ja.ftl
++++ b/crates/aurora-i18n/locales/ja.ftl
+@@ -16332,3 +16332,19 @@
+ twilight-login-interface-twilight = Twilight GUI
+ twilight-login-interface-classic = Firestorm 風 GUI
+ twilight-login-interface-help = 基本のレイアウトを選びます。Twilight の各機能は設定で変更できます。
++twilight-classic-avatar = アバター
++twilight-classic-comm = コミュニケーション
++twilight-classic-world = ワールド
++twilight-classic-build = 建築
++twilight-classic-content = コンテンツ
++twilight-classic-help = ヘルプ
++twilight-classic-quit = Twilight Viewer を終了
++twilight-classic-set-home = ここをホームに設定
++twilight-classic-message-of-day = 今日のメッセージ
++twilight-classic-shortcuts = キーボードショートカット
++twilight-classic-about = Twilight Viewer について
++twilight-classic-colors = 色
++twilight-classic-sound-media = サウンドとメディア
++twilight-classic-network-files = ネットワークとファイル
++twilight-classic-move-view = 移動と視点
++twilight-classic-ui = ユーザーインターフェース

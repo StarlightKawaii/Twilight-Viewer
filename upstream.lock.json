@@ -3,8 +3,8 @@
   "release": "v0.9.13",
   "commit": "e961b7df61c49552773f3bc209d7d80d92a0b16b",
   "license": "GPL-3.0-or-later",
-  "twilight_version": "0.1.5-nightly.8",
+  "twilight_version": "0.1.5-nightly.9",
   "macos_minimum": "13.0",
   "target": "aarch64-apple-darwin",
-  "twilight_build": 31
+  "twilight_build": 32
 }
