@@ -1,0 +1,1103 @@
+--- a/TASKS.md
++++ b/TASKS.md
+@@ -4539,3 +4539,10 @@
+ - [x] Preserve native Windows resources with Twilight identity and existing artwork.
+ - [x] Build and package the Windows executable and matching source; 47 offline checks, x64 GUI resources, runtime DLL closure and source/archive verification passed. Release link resumed from 4,051 verified Rust thin-LTO objects with the Windows ISPC ABI bridge. Windows runtime validation remains pending.
+ - [ ] Human validate Windows launch, graphics, input, audio and grid behavior.
++
++
++## Twilight map workspace
++- [x] Connect landmark previews, teleport history, and shared friend locations to the map.
++- [x] Add Area Search to the map and center it on a selected result.
++- [x] Display simulator parcel land impact and add optional parcel and object layers.
++- [ ] Verify parcel counts, map markers and friend permissions in-world on Mac and Windows.
+--- a/crates/aurora-i18n/locales/en.ftl
++++ b/crates/aurora-i18n/locales/en.ftl
+@@ -16481,3 +16481,9 @@
+ twilight-limiter-no-gpu = Graphics card timings are unavailable. This estimate uses CPU timings only.
+ 
+ twilight-map-places-search = Places Search
++
++twilight-map-layers = Map layers
++twilight-map-prims = Regular prims
++twilight-map-local-layers = Zoom in to see parcel lines and objects received by your viewer.
++twilight-map-land-impact = { $name } · Land impact { $used } / { $capacity }
++twilight-map-land-unavailable = Parcel land impact unavailable for this location.
+--- a/crates/aurora-i18n/locales/fr.ftl
++++ b/crates/aurora-i18n/locales/fr.ftl
+@@ -16470,3 +16470,9 @@
+ twilight-first-person-later = Plus tard · garder sous la cloche
+ 
+ twilight-map-places-search = Rechercher des lieux
++
++twilight-map-layers = Calques de la carte
++twilight-map-prims = Prims ordinaires
++twilight-map-local-layers = Zoomez pour voir les limites des parcelles et les objets reçus par votre viewer.
++twilight-map-land-impact = { $name } · Impact sur le terrain { $used } / { $capacity }
++twilight-map-land-unavailable = Impact sur le terrain indisponible pour cet emplacement.
+--- a/crates/aurora-i18n/locales/ja.ftl
++++ b/crates/aurora-i18n/locales/ja.ftl
+@@ -16321,3 +16321,9 @@
+ twilight-first-person-later = 後で · 通知に残す
+ 
+ twilight-map-places-search = 場所を検索
++
++twilight-map-layers = マップのレイヤー
++twilight-map-prims = 通常のプリム
++twilight-map-local-layers = 拡大すると区画の境界線とビューアが受信したオブジェクトが表示されます。
++twilight-map-land-impact = { $name } · 土地への影響 { $used } / { $capacity }
++twilight-map-land-unavailable = この場所の土地への影響は表示できません。
+--- a/crates/aurora-viewer/src/app.rs
++++ b/crates/aurora-viewer/src/app.rs
+@@ -4404,7 +4404,7 @@
+                     .filter(|p| p.full && self.area_search_feed.expects(&p.object_id))
+                     .map(|p| p.object_id)
+                     .collect();
+-                if self.panels.area_search {
++                if self.area_search_active() {
+                     self.area_search_feed.on_properties(&props);
+                 } else {
+                     self.area_search_feed.on_closed_properties(&props);
+@@ -10401,6 +10401,10 @@
+             match result {
+                 ActionResult::Slurl(url) => self.egui_ctx.copy_text(url),
+                 ActionResult::Map(global) => {
++                    if !ui::context::can_show_on_map(&self.world) {
++                        continue;
++                    }
++                    ui::worldmap::WorldMapUi::show_map(&self.egui_ctx);
+                     self.world.map.show_location(global.x, global.y, global.z as f32);
+                     ui::widgets::open_floater(&self.egui_ctx, "worldmap", &mut self.panels.world_map);
+                 }
+@@ -21625,6 +21629,8 @@
+                 };
+                 self.worldmap_ui.history_zone = self.places_ui.demo_zone.unwrap_or(self.settings.tp_history_zone);
+                 let mut places_search = Vec::new();
++                let mut object_search = None;
++                let layers_before = self.settings.maps.world_layers;
+                 let wm = self.worldmap_ui.show(
+                     &ctx,
+                     &p,
+@@ -21635,7 +21641,13 @@
+                     self.settings.world_map_style,
+                     &pictures,
+                     &mut open,
+-                    |ui, world| {
++                    |ui, world, area| {
++                        if area {
++                            object_search = Self::draw_map_area_search(
++                                &mut self.area_search_ui, ui, &p, world, self.settings.draw_distance,
++                            );
++                            return;
++                        }
+                         let mut directory = ui::place_details::Ctx {
+                             p: &p,
+                             world,
+@@ -21653,6 +21665,12 @@
+                 );
+                 self.panels.world_map = open;
+                 self.apply_search_actions(&ctx, places_search, true);
++                if let Some(action) = object_search {
++                    self.area_search_action(action, Instant::now());
++                }
++                if self.settings.maps.world_layers != layers_before {
++                    self.settings.save();
++                }
+                 self.region_tracker_ui.show(
+                     &ctx,
+                     &p,
+@@ -21673,6 +21691,12 @@
+                         ui::worldmap::WorldMapAction::TeleportLandmark(asset) => a.landmark = Some(asset),
+                         ui::worldmap::WorldMapAction::TeleportHistory(global) => self.teleport_saved_place(global),
+                         ui::worldmap::WorldMapAction::OpenPlace(source) => self.show_place_profile(source),
++                        ui::worldmap::WorldMapAction::ParcelStats(handle, local) => {
++                            let origin = aurora_net::handle_to_origin(handle);
++                            if let Some(cmd) = self.hover_tips.parcels.request(handle, local, origin, Instant::now()) {
++                                self.send(cmd);
++                            }
++                        }
+                     }
+                 }
+                 t = self.ui_parts.lap(Part::UiMaps, t);
+--- a/crates/aurora-viewer/src/app/area_search.rs
++++ b/crates/aurora-viewer/src/app/area_search.rs
+@@ -309,11 +309,29 @@
+         }
+     }
+ 
++    pub(super) fn area_search_active(&self) -> bool {
++        self.panels.area_search
++            || (self.panels.world_map && ui::worldmap::WorldMapUi::area_search_open(&self.egui_ctx)
++                && !self.world.rlva.has("showworldmap") && !self.world.rlva.has("showloc"))
++    }
++
++    pub(super) fn draw_map_area_search(
++        search: &mut ui::area_search::AreaSearchUi,
++        ui: &mut egui::Ui,
++        p: &crate::theme::Palette,
++        world: &crate::world::World,
++        draw_distance: f32,
++    ) -> Option<Action> {
++        let parcel_known = world.parcel.as_ref().is_some_and(|p| !p.bitmap.is_empty());
++        let now = Instant::now();
++        search.body(ui, p, parcel_known, draw_distance, &|ids| menu_locks(world, ids, now), true)
++    }
++
+     pub(super) fn area_search_window(&mut self, ctx: &egui::Context, p: &crate::theme::Palette) {
+         // touches already asked for go on once the window is closed
+         self.area_search_touches(Instant::now());
+-        if !self.panels.area_search {
+-            if self.area_search_feed.seeded {
++        if !self.area_search_active() {
++            if self.area_search_feed.seeded && !self.panels.world_map {
+                 self.area_search_feed.reset();
+                 self.area_search_ui.table.replace(Vec::new());
+                 self.area_search_ui.selection.clear();
+@@ -369,9 +387,11 @@
+         let draw_distance = self.settings.draw_distance;
+         let world = &self.world;
+         let locks = |ids: &[Uuid]| menu_locks(world, ids, now);
+-        if let Some(action) = self
+-            .area_search_ui
+-            .show(ctx, p, &mut self.panels.area_search, parcel_known, draw_distance, &locks)
++        let map_search = self.panels.world_map && ui::worldmap::WorldMapUi::area_search_open(ctx)
++            && !world.rlva.has("showworldmap") && !world.rlva.has("showloc");
++        if !map_search
++            && let Some(action) = self.area_search_ui
++                .show(ctx, p, &mut self.panels.area_search, parcel_known, draw_distance, &locks)
+         {
+             self.area_search_action(action, now);
+         }
+@@ -388,7 +408,7 @@
+ 
+     /// FSPanelAreaSearchList::onContextMenuItemClick, through the actions
+     /// of the object menus (their confirmations and RLVa checks included).
+-    fn area_search_action(&mut self, action: Action, now: Instant) {
++    pub(super) fn area_search_action(&mut self, action: Action, now: Instant) {
+         use ui::context::CtxAction;
+         let position = |app: &Self, id: &Uuid| {
+             app.world
+@@ -399,6 +419,26 @@
+         };
+         match action {
+             Action::Inspect(ids) => self.inspect_objects(&ids),
++            Action::ShowOnMap(id) => {
++                if self.world.rlva.has("showworldmap") || self.world.rlva.has("showloc") {
++                    return;
++                }
++                let Some((object, place)) = self.world.objects.index_of_uuid(&id)
++                    .and_then(|i| self.world.objects.get(i))
++                    .and_then(|o| placement(&self.world.objects, o).map(|place| (o, place)))
++                    .filter(|(_, place)| !place.attachment)
++                else { return; };
++                let (x, y) = aurora_net::handle_to_origin(object.key.region);
++                let at = place.position;
++                self.world.map.show_location(f64::from(x) + f64::from(at.x), f64::from(y) + f64::from(at.y), at.z);
++                if let Some(track) = &mut self.world.map.track
++                    && let Some(row) = self.area_search_ui.table.rows.iter().find(|row| row.id == id && row.loaded)
++                {
++                    track.label.clone_from(&row.name);
++                }
++                self.panels.world_map = true;
++                ui::worldmap::WorldMapUi::show_map(&self.egui_ctx);
++            }
+             Action::Zoom(id) => {
+                 if let Some(pos) = position(self, &id) {
+                     self.on_ctx_action(CtxAction::Zoom(pos, None));
+--- a/crates/aurora-viewer/src/app/context_menu.rs
++++ b/crates/aurora-viewer/src/app/context_menu.rs
+@@ -1088,7 +1088,11 @@
+             }
+             CtxAction::TeleportToAvatar(id) | CtxAction::ShowOnMap(id) => {
+                 let teleport = matches!(act, CtxAction::TeleportToAvatar(_));
++                if !teleport && !ui::context::can_show_on_map(&self.world) {
++                    return;
++                }
+                 if self.world.locate_avatar(id, teleport) && !teleport {
++                    ui::worldmap::WorldMapUi::show_map(&self.egui_ctx);
+                     ui::widgets::open_floater(&self.egui_ctx, "worldmap", &mut self.panels.world_map);
+                 }
+             }
+--- a/crates/aurora-viewer/src/app/inventory.rs
++++ b/crates/aurora-viewer/src/app/inventory.rs
+@@ -766,7 +766,14 @@
+             // asked from a name the inventory shows (`ui::inventory::resident_scopes`:
+             // a hidden owner or creator is no link), or from a calling card
+             InvAction::Profile(id) => self.profile_ui.open_in(&mut self.world, crate::world::names::NameScope::Roster, id),
+-            InvAction::AboutLandmark(item, asset) => self.show_place_profile(crate::world::place_details::Source::Landmark { item, asset }),
++            InvAction::AboutLandmark(item, asset) => {
++                if self.settings.twilight_mmo_interface && ui::context::can_show_on_map(&self.world)
++                    && !self.world.rlva.has("showloc")
++                {
++                    self.world.landmarks.request_action(asset, crate::world::landmarks::Action::ShowOnMap, Instant::now());
++                }
++                self.show_place_profile(crate::world::place_details::Source::Landmark { item, asset });
++            }
+             InvAction::CopyLandmarkSlurl(asset) => {
+                 self.world
+                     .landmarks
+--- a/crates/aurora-viewer/src/settings.rs
++++ b/crates/aurora-viewer/src/settings.rs
+@@ -4411,9 +4411,19 @@
+ 
+ /// Mini-map (LLNetMap) and world map (LLFloaterWorldMap) options, with the
+ /// Firestorm defaults.
++#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
++#[serde(default)]
++pub struct WorldMapLayers {
++    pub parcel_lines: bool,
++    pub objects: bool,
++    pub temporary: bool,
++    pub physical: bool,
++}
++
+ #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+ #[serde(default)]
+ pub struct MapSettings {
++    pub world_layers: WorldMapLayers,
+     /// Nearby compass list range in metres, capped by region shout range.
+     pub twilight_nearby_range: f32,
+     /// MiniMapScale: pixels per region, 32..4096.
+@@ -4466,6 +4476,7 @@
+ impl Default for MapSettings {
+     fn default() -> Self {
+         MapSettings {
++            world_layers: WorldMapLayers::default(),
+             twilight_nearby_range: 100.0,
+             mini_scale: 128.0,
+             mini_avatar_name_format: MiniAvatarNameFormat::DisplayAndLegacy,
+--- a/crates/aurora-viewer/src/ui/area_search.rs
++++ b/crates/aurora-viewer/src/ui/area_search.rs
+@@ -47,6 +47,7 @@
+ pub enum Action {
+     Inspect(Vec<Uuid>),
+     Zoom(Uuid),
++    ShowOnMap(Uuid),
+     ScriptInfo(Vec<Uuid>),
+     Touch(Vec<Uuid>),
+     Sit(Uuid),
+@@ -115,198 +116,215 @@
+         );
+         window.min_size = Vec2::new(560.0, 350.0);
+         window.show(ctx, p, open, |ui| {
+-            ui.horizontal(|ui| {
+-                let refresh_label = aurora_i18n::tr!("area-search-refresh");
+-                let refresh_width = widgets::action_button_fit(ui, "refresh", refresh_label);
+-                let width = (ui.available_width() - refresh_width - ui.spacing().item_spacing.x)
+-                    .max(120.0)
+-                    .floor();
+-                widgets::clearable_search_box(ui, p, &mut self.table.filters.query, aurora_i18n::tr!("area-search-hint"), width);
+-                if widgets::action_button(
+-                    ui,
+-                    p,
+-                    "refresh",
+-                    refresh_label,
+-                    widgets::ActionKind::Flat,
+-                    Vec2::new(refresh_width, 26.0),
+-                )
+-                .clicked()
+-                {
+-                    self.refresh = true;
++            action = self.body(ui, p, parcel_known, draw_distance, locks, false);
++        });
++        action
++    }
++
++    pub(crate) fn body(
++        &mut self,
++        ui: &mut egui::Ui,
++        p: &Palette,
++        parcel_known: bool,
++        draw_distance: f32,
++        locks: &dyn Fn(&[Uuid]) -> MenuLocks,
++        on_map: bool,
++    ) -> Option<Action> {
++        let mut action = None;
++        ui.horizontal(|ui| {
++            let refresh_label = aurora_i18n::tr!("area-search-refresh");
++            let refresh_width = widgets::action_button_fit(ui, "refresh", refresh_label);
++            let width = (ui.available_width() - refresh_width - ui.spacing().item_spacing.x)
++                .max(120.0)
++                .floor();
++            widgets::clearable_search_box(ui, p, &mut self.table.filters.query, aurora_i18n::tr!("area-search-hint"), width);
++            if widgets::action_button(
++                ui,
++                p,
++                "refresh",
++                refresh_label,
++                widgets::ActionKind::Flat,
++                Vec2::new(refresh_width, 26.0),
++            )
++            .clicked()
++            {
++                self.refresh = true;
++            }
++        });
++        self.table.prepare();
++        ui.label(
++            RichText::new(aurora_i18n::tr!(
++                "area-search-count",
++                shown = self.table.visible.len() as i64,
++                total = self.table.rows.len() as i64,
++                pending = self.table.pending as i64
++            ))
++            .size(12.0)
++            .color(p.muted),
++        );
++        self.controls(ui, p);
++        if let Some(error) = &self.table.regex_error {
++            ui.label(RichText::new(aurora_i18n::tr!("area-search-regex-error", error = error.as_str())).color(p.warn));
++        }
++        self.table.prepare();
++        self.check_selection();
++        if self.table.filters.parcel_only && !parcel_known {
++            ui.label(RichText::new(aurora_i18n::tr!("area-search-parcel-pending")).color(p.warn));
++        }
++        ui.label(RichText::new(aurora_i18n::tr!("area-search-scope")).size(11.0).color(p.muted));
++        let (mut table_ui, footer) = widgets::above_footer(ui);
++        let mut columns = self.columns();
++        let minima: Vec<_> = columns.iter().map(|(column, _)| column_min_width(ui, *column)).collect();
++        let minimum: f32 = minima.iter().sum();
++        let table_width = table_ui.available_width().max(minimum + 16.0);
++        egui::ScrollArea::horizontal()
++            .id_salt("area_search_horizontal")
++            .auto_shrink([false, false])
++            .show(&mut table_ui, |ui| {
++                ui.set_width(table_width);
++
++                let width = widgets::header_width(ui, ui.scope_id().with("area_search_rows"));
++                let extra = (width - minimum).max(0.0);
++                for ((_, fraction), min) in columns.iter_mut().zip(&minima) {
++                    *fraction = (*min + extra * *fraction) / width;
+                 }
+-            });
+-            self.table.prepare();
+-            ui.label(
+-                RichText::new(aurora_i18n::tr!(
+-                    "area-search-count",
+-                    shown = self.table.visible.len() as i64,
+-                    total = self.table.rows.len() as i64,
+-                    pending = self.table.pending as i64
+-                ))
+-                .size(12.0)
+-                .color(p.muted),
+-            );
+-            self.controls(ui, p);
+-            if let Some(error) = &self.table.regex_error {
+-                ui.label(RichText::new(aurora_i18n::tr!("area-search-regex-error", error = error.as_str())).color(p.warn));
+-            }
+-            self.table.prepare();
+-            self.check_selection();
+-            if self.table.filters.parcel_only && !parcel_known {
+-                ui.label(RichText::new(aurora_i18n::tr!("area-search-parcel-pending")).color(p.warn));
+-            }
+-            ui.label(RichText::new(aurora_i18n::tr!("area-search-scope")).size(11.0).color(p.muted));
+-            let (mut table_ui, footer) = widgets::above_footer(ui);
+-            let mut columns = self.columns();
+-            let minima: Vec<_> = columns.iter().map(|(column, _)| column_min_width(ui, *column)).collect();
+-            let minimum: f32 = minima.iter().sum();
+-            let table_width = table_ui.available_width().max(minimum + 16.0);
+-            egui::ScrollArea::horizontal()
+-                .id_salt("area_search_horizontal")
+-                .auto_shrink([false, false])
+-                .show(&mut table_ui, |ui| {
+-                    ui.set_width(table_width);
+-
+-                    let width = widgets::header_width(ui, ui.scope_id().with("area_search_rows"));
+-                    let extra = (width - minimum).max(0.0);
+-                    for ((_, fraction), min) in columns.iter_mut().zip(&minima) {
+-                        *fraction = (*min + extra * *fraction) / width;
++                ui.horizontal(|ui| {
++                    ui.spacing_mut().item_spacing.x = 4.0;
++                    for &(column, fraction) in &columns {
++                        let label = column.label();
++                        let label = if self.table.sort == column {
++                            format!("{label} {}", if self.table.descending { "↓" } else { "↑" })
++                        } else {
++                            label.to_owned()
++                        };
++                        if ui
++                            .add_sized([width * fraction - 4.0, 24.0], egui::Button::new(label).truncate())
++                            .on_hover_text(column.label())
++                            .clicked()
++                        {
++                            self.table.descending = self.table.sort == column && !self.table.descending;
++                            self.table.sort = column;
++                            self.table.dirty = true;
++                        }
+                     }
+-                    ui.horizontal(|ui| {
+-                        ui.spacing_mut().item_spacing.x = 4.0;
+-                        for &(column, fraction) in &columns {
+-                            let label = column.label();
+-                            let label = if self.table.sort == column {
+-                                format!("{label} {}", if self.table.descending { "↓" } else { "↑" })
+-                            } else {
+-                                label.to_owned()
+-                            };
+-                            if ui
+-                                .add_sized([width * fraction - 4.0, 24.0], egui::Button::new(label).truncate())
+-                                .on_hover_text(column.label())
+-                                .clicked()
+-                            {
+-                                self.table.descending = self.table.sort == column && !self.table.descending;
+-                                self.table.sort = column;
+-                                self.table.dirty = true;
++                });
++                self.table.prepare();
++                self.check_selection();
++                if self.table.visible.is_empty() {
++                    ui.label(RichText::new(aurora_i18n::tr!("area-search-empty")).color(p.muted));
++                }
++                let height = ui.available_height();
++                let list = egui::ScrollArea::vertical()
++                    .id_salt("area_search_rows")
++                    .max_height(height)
++                    .auto_shrink([false, false])
++                    .show_rows(ui, 25.0, self.table.visible.len(), |ui, range| {
++                        for i in range {
++                            let row = &self.table.rows[self.table.visible[i]];
++                            let (rect, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 25.0), Sense::click());
++                            let selected = self.selection.contains(&row.id);
++                            if selected || response.hovered() {
++                                let color = if selected { p.violet.gamma_multiply(0.28) } else { p.raised };
++                                ui.painter().rect_filled(rect, ui.visuals().widgets.inactive.corner_radius, color);
+                             }
++                            let mut x = rect.left();
++                            for &(column, fraction) in &columns {
++                                let w = rect.width() * fraction;
++                                let text = row.cell(column);
++                                let mut job = egui::text::LayoutJob::simple_singleline(text, egui::FontId::proportional(12.0), p.ink);
++                                job.wrap = egui::text::TextWrapping::truncate_at_width(w - 10.0);
++                                let galley = ui.painter().layout_job(job);
++                                let at = widgets::row_text_origin(ui.painter(), &galley, x + 4.0, rect.center().y);
++                                ui.painter().galley(at, galley, p.ink);
++                                x += w;
++                            }
++                            if response.clicked() {
++                                let m = ui.input(|i| i.modifiers);
++                                let (rows, visible) = (&self.table.rows, &self.table.visible);
++                                self.selection
++                                    .click(row.id, m.command, m.shift, || visible.iter().map(|i| rows[*i].id).collect());
++                            }
++                            let plain = !ui.input(|i| i.modifiers.command || i.modifiers.shift);
++                            if on_map && plain && response.clicked() && !row.attachment {
++                                action = Some(Action::ShowOnMap(row.id));
++                            } else if !on_map && plain && response.double_clicked() {
++                                action = Some(Action::Zoom(row.id));
++                            }
++                            let demo = self.demo_menu && i == 1;
++                            if response.secondary_clicked() || demo {
++                                self.demo_menu = false;
++                                self.selection.context_click(row.id);
++                                self.menu_locks = locks(&self.selection.ids);
++                                self.menu_at = Some(response.interact_pointer_pos().unwrap_or(rect.center()));
++                                egui::Popup::open_id(ui.ctx(), menu_id());
++                            }
++                            response.on_hover_text(format!("{}\n{}\n{}", row.name, row.description, row.id));
+                         }
+                     });
+-                    self.table.prepare();
+-                    self.check_selection();
+-                    if self.table.visible.is_empty() {
+-                        ui.label(RichText::new(aurora_i18n::tr!("area-search-empty")).color(p.muted));
++                widgets::remember_scroll_bar(ui, ui.scope_id().with("area_search_rows"), &list);
++            });
++        if let Some(pos) = self.menu_at {
++            let mut chosen = None;
++            menu::context_menu_at(ui, menu_id(), pos, p, |ui| chosen = self.menu(ui, p, draw_distance));
++            if !egui::Popup::is_id_open(ui.ctx(), menu_id()) {
++                self.menu_at = None;
++            }
++            if chosen.is_some() {
++                action = chosen;
++            }
++        }
++        footer.show(ui, |ui| {
++            let reset = controls::page_footer(ui, p, controls::Section::All, |ui| {
++                let single = self.selection.single();
++                let ids = &self.selection.ids;
++                ui.add_enabled_ui(!ids.is_empty(), |ui| {
++                    if widgets::action_button(
++                        ui,
++                        p,
++                        "zoom-scan-filled",
++                        aurora_i18n::tr!("area-search-inspect"),
++                        widgets::ActionKind::Flat,
++                        Vec2::new(0.0, 28.0),
++                    )
++                    .clicked()
++                    {
++                        action = Some(Action::Inspect(ids.clone()));
+                     }
+-                    let height = ui.available_height();
+-                    let list = egui::ScrollArea::vertical()
+-                        .id_salt("area_search_rows")
+-                        .max_height(height)
+-                        .auto_shrink([false, false])
+-                        .show_rows(ui, 25.0, self.table.visible.len(), |ui, range| {
+-                            for i in range {
+-                                let row = &self.table.rows[self.table.visible[i]];
+-                                let (rect, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 25.0), Sense::click());
+-                                let selected = self.selection.contains(&row.id);
+-                                if selected || response.hovered() {
+-                                    let color = if selected { p.violet.gamma_multiply(0.28) } else { p.raised };
+-                                    ui.painter().rect_filled(rect, ui.visuals().widgets.inactive.corner_radius, color);
+-                                }
+-                                let mut x = rect.left();
+-                                for &(column, fraction) in &columns {
+-                                    let w = rect.width() * fraction;
+-                                    let text = row.cell(column);
+-                                    let mut job = egui::text::LayoutJob::simple_singleline(text, egui::FontId::proportional(12.0), p.ink);
+-                                    job.wrap = egui::text::TextWrapping::truncate_at_width(w - 10.0);
+-                                    let galley = ui.painter().layout_job(job);
+-                                    let at = widgets::row_text_origin(ui.painter(), &galley, x + 4.0, rect.center().y);
+-                                    ui.painter().galley(at, galley, p.ink);
+-                                    x += w;
+-                                }
+-                                if response.clicked() {
+-                                    let m = ui.input(|i| i.modifiers);
+-                                    let (rows, visible) = (&self.table.rows, &self.table.visible);
+-                                    self.selection
+-                                        .click(row.id, m.command, m.shift, || visible.iter().map(|i| rows[*i].id).collect());
+-                                }
+-                                if response.double_clicked() && !ui.input(|i| i.modifiers.command || i.modifiers.shift) {
+-                                    action = Some(Action::Zoom(row.id));
+-                                }
+-                                let demo = self.demo_menu && i == 1;
+-                                if response.secondary_clicked() || demo {
+-                                    self.demo_menu = false;
+-                                    self.selection.context_click(row.id);
+-                                    self.menu_locks = locks(&self.selection.ids);
+-                                    self.menu_at = Some(response.interact_pointer_pos().unwrap_or(rect.center()));
+-                                    egui::Popup::open_id(ui.ctx(), menu_id());
+-                                }
+-                                response.on_hover_text(format!("{}\n{}\n{}", row.name, row.description, row.id));
+-                            }
+-                        });
+-                    widgets::remember_scroll_bar(ui, ui.scope_id().with("area_search_rows"), &list);
++                    if ui
++                        .add_enabled_ui(single.is_some(), |ui| {
++                            widgets::action_button(
++                                ui,
++                                p,
++                                "zoom-in-filled",
++                                aurora_i18n::tr!("area-search-zoom"),
++                                widgets::ActionKind::Flat,
++                                Vec2::new(0.0, 28.0),
++                            )
++                        })
++                        .inner
++                        .clicked()
++                        && let Some(id) = single
++                    {
++                        action = Some(Action::Zoom(id));
++                    }
++                    if widgets::action_button(
++                        ui,
++                        p,
++                        "copy-filled",
++                        aurora_i18n::tr!("area-search-copy"),
++                        widgets::ActionKind::Flat,
++                        Vec2::new(0.0, 28.0),
++                    )
++                    .clicked()
++                    {
++                        let ids: Vec<_> = ids.iter().map(Uuid::to_string).collect();
++                        ui.ctx().copy_text(ids.join("\n"));
++                    }
+                 });
+-            if let Some(pos) = self.menu_at {
+-                let mut chosen = None;
+-                menu::context_menu_at(ui, menu_id(), pos, p, |ui| chosen = self.menu(ui, p, draw_distance));
+-                if !egui::Popup::is_id_open(ui.ctx(), menu_id()) {
+-                    self.menu_at = None;
+-                }
+-                if chosen.is_some() {
+-                    action = chosen;
+-                }
++            });
++            if reset {
++                self.reset_section(controls::Section::All);
+             }
+-            footer.show(ui, |ui| {
+-                let reset = controls::page_footer(ui, p, controls::Section::All, |ui| {
+-                    let single = self.selection.single();
+-                    let ids = &self.selection.ids;
+-                    ui.add_enabled_ui(!ids.is_empty(), |ui| {
+-                        if widgets::action_button(
+-                            ui,
+-                            p,
+-                            "zoom-scan-filled",
+-                            aurora_i18n::tr!("area-search-inspect"),
+-                            widgets::ActionKind::Flat,
+-                            Vec2::new(0.0, 28.0),
+-                        )
+-                        .clicked()
+-                        {
+-                            action = Some(Action::Inspect(ids.clone()));
+-                        }
+-                        if ui
+-                            .add_enabled_ui(single.is_some(), |ui| {
+-                                widgets::action_button(
+-                                    ui,
+-                                    p,
+-                                    "zoom-in-filled",
+-                                    aurora_i18n::tr!("area-search-zoom"),
+-                                    widgets::ActionKind::Flat,
+-                                    Vec2::new(0.0, 28.0),
+-                                )
+-                            })
+-                            .inner
+-                            .clicked()
+-                            && let Some(id) = single
+-                        {
+-                            action = Some(Action::Zoom(id));
+-                        }
+-                        if widgets::action_button(
+-                            ui,
+-                            p,
+-                            "copy-filled",
+-                            aurora_i18n::tr!("area-search-copy"),
+-                            widgets::ActionKind::Flat,
+-                            Vec2::new(0.0, 28.0),
+-                        )
+-                        .clicked()
+-                        {
+-                            let ids: Vec<_> = ids.iter().map(Uuid::to_string).collect();
+-                            ui.ctx().copy_text(ids.join("\n"));
+-                        }
+-                    });
+-                });
+-                if reset {
+-                    self.reset_section(controls::Section::All);
+-                }
+-            });
+         });
+         action
+     }
+--- a/crates/aurora-viewer/src/ui/worldmap/mod.rs
++++ b/crates/aurora-viewer/src/ui/worldmap/mod.rs
+@@ -11,6 +11,7 @@
+ //! Ported from Firestorm's llworldmapview.cpp / llfloaterworldmap.cpp
+ //! (originally LGPL 2.1, Linden Research, Inc.).
+ 
++mod layers;
+ mod overlay;
+ 
+ use super::map_tiles::{MAP_LEVELS, MapTiles, scale_to_level, tile_origin};
+@@ -122,6 +123,14 @@
+     }
+ }
+ 
++#[derive(Clone, Copy, Default, PartialEq, Eq)]
++enum MapTab {
++    #[default]
++    Map,
++    PlacesSearch,
++    AreaSearch,
++}
++
+ pub enum WorldMapAction {
+     TrackRegion(String),
+     TeleportHome,
+@@ -131,6 +140,7 @@
+     TeleportHistory(glam::DVec3),
+     /// The place card's "Info": the profile of the place.
+     OpenPlace(Source),
++    ParcelStats(aurora_net::RegionHandle, glam::Vec3),
+ }
+ 
+ /// Pictures the full-frame map shows, by id: inventory thumbnails
+@@ -185,32 +195,48 @@
+     fn focus(&mut self, ctx: &egui::Context, world: &mut World, cam: &MapCamera) {
+         if let Some((x, y)) = world.map.focus_target() {
+             world.map.focus_track = false;
+-            ctx.data_mut(|d| d.remove::<bool>(egui::Id::unique(Self::PLACES_SEARCH_TAB)));
++            Self::show_map(ctx);
+             self.center_on(world, cam, x, y);
+         }
+     }
+ 
+-    const PLACES_SEARCH_TAB: &'static str = "twilight-map-places-search";
+-
+-    fn places_search_tab(ui: &mut egui::Ui, p: &Palette) -> bool {
+-        if !super::twilight_screen::handles(ui.ctx(), "worldmap") {
+-            return false;
+-        }
+-        let id = egui::Id::unique(Self::PLACES_SEARCH_TAB);
+-        let mut search = ui.ctx().data(|d| d.get_temp::<bool>(id)).unwrap_or_default();
+-        ui.horizontal(|ui| {
+-            for (selected, label) in [
+-                (false, aurora_i18n::tr!("common-map")),
+-                (true, aurora_i18n::tr!("twilight-map-places-search")),
++    const MAP_TAB: &'static str = "twilight-world-map-tab";
++
++    pub(crate) fn show_map(ctx: &egui::Context) {
++        ctx.data_mut(|d| d.remove::<MapTab>(egui::Id::unique(Self::MAP_TAB)));
++    }
++
++    pub(crate) fn area_search_open(ctx: &egui::Context) -> bool {
++        ctx.data(|d| d.get_temp::<MapTab>(egui::Id::unique(Self::MAP_TAB))) == Some(MapTab::AreaSearch)
++    }
++
++    fn workspace_tabs(ui: &mut egui::Ui, p: &Palette, world: &World, opts: &mut MapSettings, actions: &mut Vec<WorldMapAction>) -> MapTab {
++        let id = egui::Id::unique(Self::MAP_TAB);
++        let search_allowed = !world.rlva.has("showloc");
++        let mut selected = ui.ctx().data(|d| d.get_temp::<MapTab>(id)).unwrap_or_default();
++        if selected == MapTab::AreaSearch && !search_allowed {
++            selected = MapTab::Map;
++        }
++        ui.horizontal_wrapped(|ui| {
++            for (tab, label) in [
++                (MapTab::Map, aurora_i18n::tr!("common-map")),
++                (MapTab::PlacesSearch, aurora_i18n::tr!("twilight-map-places-search")),
++                (MapTab::AreaSearch, aurora_i18n::tr!("toolbar-command-area-search")),
+             ] {
+-                if super::widgets::pill_tab(ui, p, "", label, None, false, search == selected, true).clicked() {
+-                    search = selected;
++                if widgets::pill_tab(ui, p, "", label, None, false, selected == tab, tab != MapTab::AreaSearch || search_allowed).clicked() {
++                    selected = tab;
+                 }
+             }
++            if selected == MapTab::Map && search_allowed {
++                layers::controls(ui, &mut opts.world_layers);
++            }
+         });
++        if selected == MapTab::Map && search_allowed {
++            layers::parcel_status(ui, world, actions);
++        }
+         ui.add_space(4.0);
+-        ui.ctx().data_mut(|d| d.insert_temp(id, search));
+-        search
++        ui.ctx().data_mut(|d| d.insert_temp(id, selected));
++        selected
+     }
+ 
+     #[allow(clippy::too_many_arguments)]
+@@ -225,7 +251,7 @@
+         style: WorldMapStyle,
+         pictures: &MapPictures,
+         open: &mut bool,
+-        mut directory: impl FnMut(&mut egui::Ui, &World),
++        mut directory: impl FnMut(&mut egui::Ui, &World, bool),
+     ) -> Vec<WorldMapAction> {
+         let mut actions = Vec::new();
+         // RlvUIEnabler::onToggleShowWorldMap (rlvui.cpp) closes the floater
+@@ -263,8 +289,9 @@
+                     "ui-worldmap-click-place-marker-double-click-teleport-wheel-zoom-drag"
+                 ))
+                 .show(ctx, p, open, |ui| {
+-                    if Self::places_search_tab(ui, p) {
+-                        directory(ui, world);
++                    let tab = Self::workspace_tabs(ui, p, world, opts, &mut actions);
++                    if tab != MapTab::Map {
++                        directory(ui, world, tab == MapTab::AreaSearch);
+                         return;
+                     }
+                     self.full_frame(ui, p, world, tiles, cam, opts, pictures, &mut actions);
+@@ -286,8 +313,9 @@
+             // The body is laid out in the window's rect instead.
+             .steady_size()
+             .show(ctx, p, open, |ui| {
+-                if Self::places_search_tab(ui, p) {
+-                    directory(ui, world);
++                let tab = Self::workspace_tabs(ui, p, world, opts, &mut actions);
++                if tab != MapTab::Map {
++                    directory(ui, world, tab == MapTab::AreaSearch);
+                     return;
+                 }
+                 let avail = ui.available_size();
+@@ -407,6 +435,9 @@
+             }
+         }
+         self.tiles_complete = draw_level(&painter, tiles, &view, gmin, gmax, level, true);
++        if !world.rlva.has("showloc") && ppm >= 0.5 {
++            layers::paint(&painter, &view, world, opts.world_layers);
++        }
+ 
+         // --- regions: down ones, labels, people counts ---
+         let my_sim = {
+@@ -857,6 +888,7 @@
+             widgets::divider(ui, p);
+         };
+         self.twilight_favorites_side(ui, p, world, cam);
++        self.twilight_history_side(ui, world);
+         let level = scale_to_level(256.0 * self.zoom.exp2());
+         heading(ui, aurora_i18n::tr!("ui-worldmap-legend"));
+         ui.horizontal(|ui| {
+@@ -975,6 +1007,8 @@
+                     let sel = self.landmark.as_ref().is_some_and(|c| c.0 == l.0);
+                     if ui.selectable_label(sel, &l.2).clicked() {
+                         world.map.clear_track();
++                        self.ov.landmark_at = None;
++                        world.landmarks.resolve(l.1);
+                         self.landmark = Some(l);
+                     }
+                 }
+@@ -1796,6 +1830,7 @@
+                 style,
+                 &pictures,
+                 &mut open,
++                |_, _, _| {},
+             );
+         }
+     }
+@@ -2038,6 +2073,7 @@
+                         self.style,
+                         &pictures,
+                         &mut open,
++                        |_, _, _| {},
+                     );
+                 },
+             );
+@@ -2141,6 +2177,7 @@
+                 WorldMapStyle::Legacy,
+                 &pictures,
+                 &mut open,
++                |_, _, _| {},
+             );
+         });
+         assert!(!open, "the window closes whoever opened it");
+@@ -2166,6 +2203,7 @@
+                 WorldMapStyle::Legacy,
+                 &pictures,
+                 &mut open,
++                |_, _, _| {},
+             );
+         });
+         assert!(open, "the released map opens again");
+--- a/crates/aurora-viewer/src/ui/worldmap/overlay.rs
++++ b/crates/aurora-viewer/src/ui/worldmap/overlay.rs
+@@ -251,7 +251,7 @@
+     closed_folders: HashSet<Uuid>,
+     card_closed: Option<Selection>,
+     /// Where the selected landmark was tracked, once its asset was read.
+-    landmark_at: Option<(f64, f64)>,
++    pub(super) landmark_at: Option<(f64, f64)>,
+     /// Each panel's size last frame (they are placed from it), and their
+     /// rectangles, which keep the map from taking their clicks.
+     sizes: HashMap<&'static str, Vec2>,
+@@ -772,7 +772,7 @@
+                 world.map.track_avatar(id, &name);
+             }
+             Pick::History(i) => {
+-                if let Some(h) = world.tp_storage.items.get(i).cloned() {
++                if let Some(h) = world.tp_storage.items.get(i).filter(|h| history_on_map(world, h)).cloned() {
+                     self.landmark = None;
+                     world.map.track_location(h.global.x, h.global.y, h.global.z as f32, false);
+                     if let Some(t) = world.map.track.as_mut() {
+@@ -2233,6 +2233,17 @@
+     }
+ }
+ 
++fn history_on_map(world: &World, entry: &crate::world::tphistory::HistoryItem) -> bool {
++    if entry.global == glam::DVec3::ZERO || !entry.global.is_finite() {
++        return false;
++    }
++    let grid = crate::slurl::parse_hypergrid(&entry.slurl).and_then(|place| place.grid);
++    grid.is_none_or(|grid| {
++        world.main_region.and_then(|handle| world.grid_of(handle)).or_else(|| world.home_grid.clone())
++            .is_some_and(|here| here.eq_ignore_ascii_case(&grid))
++    })
++}
++
+ // Twilight keeps favorite places visible in the traditional map side panel.
+ impl WorldMapUi {
+     #[allow(clippy::too_many_arguments)]
+@@ -2266,6 +2277,34 @@
+         self.follow_landmark(world, cam);
+     }
+ 
++    pub(super) fn twilight_history_side(&mut self, ui: &mut egui::Ui, world: &mut World) {
++        if world.rlva.has("showloc") {
++            return;
++        }
++        ui.collapsing(aurora_i18n::tr!("common-teleport-history"), |ui| {
++            let mut choice = None;
++            egui::ScrollArea::vertical().id_salt("twilight-map-history").max_height(150.0).show(ui, |ui| {
++                let mut entries = world.tp_storage.items.iter().rev().filter(|entry| history_on_map(world, entry)).peekable();
++                if entries.peek().is_none() {
++                    ui.small(aurora_i18n::tr!("common-no-results"));
++                }
++                for entry in entries {
++                    let selected = world.map.track.as_ref().is_some_and(|t| t.x == entry.global.x && t.y == entry.global.y);
++                    if ui.selectable_label(selected, &entry.title).clicked() {
++                        choice = Some((entry.global, entry.title.clone()));
++                    }
++                }
++            });
++            if let Some((global, title)) = choice {
++                self.landmark = None;
++                world.map.show_location(global.x, global.y, global.z as f32);
++                if let Some(track) = &mut world.map.track {
++                    track.label = title;
++                }
++            }
++        });
++    }
++
+     pub(super) fn twilight_favorites_side(&mut self, ui: &mut egui::Ui, p: &Palette, world: &mut World, cam: &MapCamera) {
+         ui.label(egui::RichText::new(aurora_i18n::tr!("common-favorites")).strong().color(p.amber));
+         let mut chosen = None;
+--- /dev/null
++++ b/crates/aurora-viewer/src/ui/worldmap/layers.rs
+@@ -0,0 +1,141 @@
++//! Local simulator data drawn over the world map tiles.
++use super::WorldMapAction;
++use crate::build::edits::{FLAGS_TEMPORARY_ON_REZ, FLAGS_USE_PHYSICS};
++use crate::settings::WorldMapLayers;
++use crate::ui::{land::LandUi, minimap::View};
++use crate::world::World;
++use egui::{Color32, Painter, Rect, Shape, Stroke};
++use glam::DVec3;
++
++const PRIM: Color32 = Color32::from_rgb(220, 201, 255);
++const TEMP: Color32 = Color32::from_rgb(255, 204, 101);
++const PHYSICS: Color32 = Color32::from_rgb(102, 228, 214);
++
++pub(super) fn controls(ui: &mut egui::Ui, opts: &mut WorldMapLayers) {
++    ui.menu_button(aurora_i18n::tr!("twilight-map-layers"), |ui| {
++        ui.checkbox(&mut opts.parcel_lines, aurora_i18n::tr!("world-property-lines"));
++        for (setting, label, color) in [
++            (&mut opts.objects, aurora_i18n::tr!("twilight-map-prims"), PRIM),
++            (&mut opts.temporary, aurora_i18n::tr!("ui-minimap-temporary-objects"), TEMP),
++            (&mut opts.physical, aurora_i18n::tr!("ui-minimap-physical-objects"), PHYSICS),
++        ] {
++            ui.checkbox(setting, egui::RichText::new(label).color(color));
++        }
++        ui.small(aurora_i18n::tr!("twilight-map-local-layers"));
++    });
++}
++
++pub(super) fn parcel_status(ui: &mut egui::Ui, world: &World, actions: &mut Vec<WorldMapAction>) {
++    let point = match world.map.track.as_ref() {
++        Some(track) if !track.invalid => DVec3::new(track.x, track.y, f64::from(track.z)),
++        Some(_) => return,
++        None => {
++            let Some(global) = world.agent_global() else {
++                return;
++            };
++            global
++        }
++    };
++    let Some((handle, local, _)) = LandUi::region_at_global(world, point.x, point.y) else {
++        ui.small(aurora_i18n::tr!("twilight-map-land-unavailable"));
++        return;
++    };
++    let origin = aurora_net::handle_to_origin(handle);
++    let cached = world.land.seen_parcels.iter().rev().find_map(|(region, parcel)| {
++        (*region == handle && crate::world::landmarks::in_parcel(&parcel.bitmap, origin, point)).then_some(parcel.as_ref())
++    });
++    let Some(parcel) = world.known_parcel_at(handle, local, cached) else {
++        actions.push(WorldMapAction::ParcelStats(handle, local));
++        ui.small(aurora_i18n::tr!("twilight-map-land-unavailable"));
++        return;
++    };
++    let mut capacity = (parcel.max_prims as f32 * parcel.prim_bonus).round() as i32;
++    if let Some(region) = world.regions.get(&handle).filter(|r| r.max_tasks > 0) {
++        capacity = capacity.min(region.max_tasks as i32);
++    }
++    if capacity > 0 && parcel.total_prims >= 0 {
++        ui.small(aurora_i18n::tr!(
++            "twilight-map-land-impact",
++            name = parcel.name.as_str(),
++            used = parcel.total_prims,
++            capacity = capacity,
++        ));
++    } else {
++        ui.small(aurora_i18n::tr!("twilight-map-land-unavailable"));
++    }
++}
++
++pub(super) fn paint(painter: &Painter, view: &View, world: &World, opts: WorldMapLayers) {
++    let clip = painter.clip_rect();
++    let (min_x, min_y) = view.to_global(clip.left_bottom());
++    let (max_x, max_y) = view.to_global(clip.right_top());
++    if opts.parcel_lines {
++        let mut lines = Vec::new();
++        let stroke = Stroke::new(1.0, Color32::from_rgb(255, 226, 162));
++        for (handle, (width, height, cells)) in &world.map.overlays {
++            let (x, y) = aurora_net::handle_to_origin(*handle);
++            let (x, y) = (f64::from(x), f64::from(y));
++            let count = |at: f64, origin: f64, limit: u32| ((at - origin) / 4.0).floor().clamp(0.0, f64::from(limit)) as u32;
++            for row in count(min_y, y, *height)..count(max_y + 4.0, y, *height) {
++                for col in count(min_x, x, *width)..count(max_x + 4.0, x, *width) {
++                    let Some(&cell) = cells.get((row * width + col) as usize) else {
++                        continue;
++                    };
++                    let gx = x + f64::from(col) * 4.0;
++                    let gy = y + f64::from(row) * 4.0;
++                    let corner = view.to_screen(gx, gy);
++                    if cell & 0x80 != 0 {
++                        lines.push(Shape::line_segment([corner, view.to_screen(gx + 4.0, gy)], stroke));
++                    }
++                    if cell & 0x40 != 0 {
++                        lines.push(Shape::line_segment([corner, view.to_screen(gx, gy + 4.0)], stroke));
++                    }
++                }
++            }
++            let outline = Rect::from_two_pos(
++                view.to_screen(x, y),
++                view.to_screen(x + f64::from(*width) * 4.0, y + f64::from(*height) * 4.0),
++            );
++            if outline.intersects(clip) {
++                painter.rect_stroke(outline, 0.0, stroke, egui::StrokeKind::Inside);
++            }
++        }
++        painter.extend(lines);
++    }
++    if opts.objects || opts.temporary || opts.physical {
++        let mut marks = std::collections::HashSet::new();
++        for (_, object) in world.objects.iter() {
++            if object.pcode != aurora_prim::params::LL_PCODE_VOLUME
++                || object.parent_id != 0
++                || object.is_client_preview()
++                || object.is_attachment()
++                || !object.position.is_finite()
++            {
++                continue;
++            }
++            let (x, y) = aurora_net::handle_to_origin(object.key.region);
++            let at = view.to_screen(
++                f64::from(x) + f64::from(object.position.x),
++                f64::from(y) + f64::from(object.position.y),
++            );
++            if !clip.contains(at) {
++                continue;
++            }
++            let temporary = object.update_flags & FLAGS_TEMPORARY_ON_REZ != 0;
++            let physical = object.update_flags & FLAGS_USE_PHYSICS != 0;
++            let (color, kind) = if temporary && opts.temporary {
++                (TEMP, 1)
++            } else if physical && opts.physical {
++                (PHYSICS, 2)
++            } else if opts.objects && !temporary && !physical {
++                (PRIM, 0)
++            } else {
++                continue;
++            };
++            // Overlapping roots only need one dot of each color in a four-point square.
++            if marks.insert(((at.x / 4.0).floor() as i32, (at.y / 4.0).floor() as i32, kind)) {
++                painter.circle_filled(at, 2.5, color);
++            }
++        }
++    }
++}
+--- a/crates/aurora-viewer/src/world/worldmap.rs
++++ b/crates/aurora-viewer/src/world/worldmap.rs
+@@ -167,8 +167,12 @@
+             self.map.focus_track = true;
+         } else if let Some(p) = self.avatar_map_position(id) {
+             let (ox, oy) = self.main_origin().unwrap_or((0, 0));
+-            self.map
+-                .track_location(ox as f64 + p.x as f64, oy as f64 + p.y as f64, p.z, teleport);
++            let (x, y) = (f64::from(ox) + f64::from(p.x), f64::from(oy) + f64::from(p.y));
++            if teleport {
++                self.map.track_location(x, y, p.z, true);
++            } else {
++                self.map.show_location(x, y, p.z);
++            }
+             if teleport && can_map {
+                 self.map.friend_teleport = Some(id);
+             }
