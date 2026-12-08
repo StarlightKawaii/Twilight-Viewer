@@ -1,0 +1,291 @@
+--- a/crates/aurora-viewer/src/settings.rs
++++ b/crates/aurora-viewer/src/settings.rs
+@@ -44,6 +44,24 @@
+     Hidden,
+     Collapsed,
+     Greyed,
++}
++
++/// The baseline layout chosen on the login screen. Window preferences can
++/// still be customized after selecting a preset.
++#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
++pub enum InterfacePreset {
++    #[default]
++    Twilight,
++    FirestormStyle,
++}
++
++impl InterfacePreset {
++    pub(crate) fn skin(self) -> &'static str {
++        match self {
++            Self::Twilight => "twilight",
++            Self::FirestormStyle => "twilight-classic",
++        }
++    }
+ }
+ 
+ /// How the Conversations window looks (Preferences › Aurora): Aurora's
+@@ -605,6 +623,7 @@
+     /// Viewer-local acoustic hints only, keyed by the exact prim UUID.
+     pub twilight_acoustic_materials: std::collections::HashMap<uuid::Uuid, u8>,
+     pub twilight_mmo_interface: bool,
++    pub interface_preset: InterfacePreset,
+     pub twilight_profile_version: u32,
+     pub twilight_fae_mist: bool,
+     pub twilight_animate_ui: bool,
+@@ -2510,6 +2529,7 @@
+             twilight_small_steps: true,
+             twilight_acoustic_materials: Default::default(),
+             twilight_mmo_interface: true,
++            interface_preset: InterfacePreset::Twilight,
+             twilight_profile_version: 0,
+             twilight_fae_mist: true,
+             twilight_animate_ui: false,
+@@ -3216,6 +3236,50 @@
+ }
+ 
+ impl Settings {
++    pub(crate) fn select_interface_preset(&mut self, preset: InterfacePreset) {
++        if self.interface_preset == preset {
++            return;
++        }
++        let classic = preset == InterfacePreset::FirestormStyle;
++        self.interface_preset = preset;
++        self.twilight_mmo_interface = !classic;
++        self.twilight_first_person = !classic;
++        self.chat_style = if classic { ChatStyle::Legacy } else { ChatStyle::Aurora };
++        self.chat_bar = if classic { ChatBar::Always } else { ChatBar::ConversationsOnly };
++        self.notifications_style = if classic { NotificationsStyle::Legacy } else { NotificationsStyle::Aurora };
++        self.photo_window = if classic { PhotoWindowStyle::Legacy } else { PhotoWindowStyle::Aurora };
++        self.destinations_style = if classic { DestinationsStyle::Legacy } else { DestinationsStyle::Aurora };
++        self.world_map_style = WorldMapStyle::Legacy;
++        self.build.legacy_window = classic;
++        self.classic_outfit_gallery = classic;
++        self.classic_chat_lines = classic;
++        self.classic_hover_tips = classic;
++        if classic {
++            self.classic_bars = true;
++            self.classic_people = true;
++            self.classic_profiles = true;
++            self.classic_about_land = true;
++            self.classic_search = true;
++            self.classic_inventory = true;
++            self.classic_places = true;
++            self.classic_controls = true;
++            self.classic_name_tags = true;
++        }
++
++        // Replace only stock bindings, leaving edits the resident made alone.
++        use crate::keybinds::{Action, KeyBindings};
++        let twilight = KeyBindings::twilight();
++        let legacy = KeyBindings::default();
++        let (previous, next) = if classic { (&twilight, &legacy) } else { (&legacy, &twilight) };
++        for action in [Action::PhotoWindow, Action::Mouselook, Action::WorldMap, Action::Inventory, Action::StopMoving, Action::Up, Action::Down] {
++            if self.keybinds.get(action) == previous.get(action) {
++                for (slot, binding) in next.get(action).into_iter().enumerate() {
++                    self.keybinds.set(action, slot, binding);
++                }
++            }
++        }
++    }
++
+     pub(crate) fn uses_twilight_chat(&self) -> bool {
+         self.twilight_mmo_interface && self.chat_style == ChatStyle::Aurora
+     }
+--- a/crates/aurora-viewer/src/ui/login.rs
++++ b/crates/aurora-viewer/src/ui/login.rs
+@@ -163,6 +163,30 @@
+     }
+ }
+ 
++fn interface_picker(ui: &mut egui::Ui, settings: &mut Settings) {
++    use crate::settings::InterfacePreset;
++    use aurora_i18n::tr;
++    let mut preset = settings.interface_preset;
++    ui.horizontal(|ui| {
++        ui.label(tr!("twilight-login-interface"));
++        egui::ComboBox::from_id_salt("login_interface")
++            .selected_text(match preset {
++                InterfacePreset::Twilight => tr!("twilight-login-interface-twilight"),
++                InterfacePreset::FirestormStyle => tr!("twilight-login-interface-classic"),
++            })
++            .show_ui(ui, |ui| {
++                ui.selectable_value(&mut preset, InterfacePreset::Twilight, tr!("twilight-login-interface-twilight"));
++                ui.selectable_value(&mut preset, InterfacePreset::FirestormStyle, tr!("twilight-login-interface-classic"));
++            })
++            .response
++            .on_hover_text(tr!("twilight-login-interface-help"));
++    });
++    if preset != settings.interface_preset {
++        settings.select_interface_preset(preset);
++        settings.save();
++    }
++}
++
+ fn first_person_tips(ui: &mut egui::Ui, settings: &crate::settings::Settings) {
+     if !settings.twilight_mmo_interface { return; }
+     let keys = settings.keybinds.get(crate::keybinds::Action::Inventory);
+@@ -835,6 +859,7 @@
+                 ui.add_enabled_ui(enabled, |ui| {
+                     ui.label(RichText::new(aurora_i18n::tr!("ui-login-login")).size(18.0).strong().color(p.ink));
+                     ui.add_space(6.0);
++                    interface_picker(ui, settings);
+                     caption(ui, p, aurora_i18n::tr!("common-username"));
+                     let user = field(
+                         ui,
+--- a/crates/aurora-viewer/src/ui/login/carousel.rs
++++ b/crates/aurora-viewer/src/ui/login/carousel.rs
+@@ -221,6 +221,11 @@
+                                 .size(13.0 * layout.text_scale)
+                                 .color(p.violet_pale),
+                         );
++                        ui.add_enabled_ui(!form.busy, |ui| {
++                            ui.with_layout(egui::Layout::top_down(egui::Align::Center), |ui| {
++                                super::interface_picker(ui, settings);
++                            });
++                        });
+                         super::first_person_tips(ui, settings);
+                         ui.add_space(8.0);
+                         if first_account {
+--- a/crates/aurora-viewer/src/app.rs
++++ b/crates/aurora-viewer/src/app.rs
+@@ -1901,7 +1901,7 @@
+         crate::disable_glass::set(wanted_disable_glass(&settings));
+         crate::interface_colors::set(wanted_interface_colors(&settings));
+         ui::surface_opacity::set(wanted_opacity(&settings));
+-        let skin = Skin::load(&egui_ctx, "twilight", text_scale(&settings));
++        let skin = Skin::load(&egui_ctx, settings.interface_preset.skin(), text_scale(&settings));
+         apply_chat_text_scale(&egui_ctx, &settings);
+         crate::crash::update(&skin.theme, &settings);
+         let palette = skin.theme.palette();
+@@ -10991,7 +10991,12 @@
+             }
+             self.logo_rx = None;
+         }
+-        if self.skin.maybe_reload(&self.egui_ctx, text_scale(&self.settings)) {
++        let skin_name = self.settings.interface_preset.skin();
++        let skin_changed = self.skin.name != skin_name;
++        if skin_changed {
++            self.skin = Skin::load(&self.egui_ctx, skin_name, text_scale(&self.settings));
++        }
++        if skin_changed || self.skin.maybe_reload(&self.egui_ctx, text_scale(&self.settings)) {
+             crate::crash::update(&self.skin.theme, &self.settings);
+             self.palette = self.skin.theme.palette();
+             self.cursors.set_palette(&self.palette);
+--- a/crates/aurora-viewer/src/ui/skin.rs
++++ b/crates/aurora-viewer/src/ui/skin.rs
+@@ -127,6 +127,29 @@
+     }
+ }
+ 
++fn default_theme(name: &str) -> Theme {
++    if name != "twilight-classic" {
++        return Theme::default();
++    }
++    Theme {
++        violet: "#406682".into(),
++        indigo: "#3B5467".into(),
++        navy: "#171E25".into(),
++        panel: "#26313B".into(),
++        bar: "#1C262F".into(),
++        field: "#151F28".into(),
++        raised: "#344552".into(),
++        violet_light: "#9EC6E0".into(),
++        violet_pale: "#D0E4F1".into(),
++        ink: "#EDF3F6".into(),
++        muted: "#B5C6D2".into(),
++        muted_dim: "#9BAEBB".into(),
++        button_radius: 4,
++        window_radius: 6,
++        ..Theme::default()
++    }
++}
++
+ impl Skin {
+     pub fn load(ctx: &egui::Context, name: &str, font_scale: f32) -> Skin {
+         let dir = skin_dirs(name).into_iter().find(|d| d.is_dir());
+@@ -134,7 +157,7 @@
+         let dir = dir.or_else(|| {
+             let d = crate::settings::config_dir().join("skins").join(name);
+             std::fs::create_dir_all(d.join("icons")).ok()?;
+-            let theme = serde_json::to_vec_pretty(&Theme::default()).ok()?;
++            let theme = serde_json::to_vec_pretty(&default_theme(name)).ok()?;
+             let layout = serde_json::to_vec_pretty(&Layout::default()).ok()?;
+             // Templates only: copy to theme.json / layout.json to customise.
+             std::fs::write(d.join("theme.example.json"), theme).ok()?;
+@@ -145,7 +168,12 @@
+             );
+             Some(d)
+         });
+-        let theme = dir.as_ref().map(|d| read_json::<Theme>(&d.join("theme.json"))).unwrap_or_default();
++        let theme_file = dir.as_ref().map(|d| d.join("theme.json"));
++        let theme = match theme_file.as_deref().filter(|file| file.is_file()) {
++            Some(file) => read_json::<Theme>(file),
++            None => default_theme(name),
++        };
++        ctx.data_mut(|d| d.insert_temp(egui::Id::unique("twilight-classic-skin"), name == "twilight-classic"));
+         let layout = dir
+             .as_ref()
+             .map(|d| read_json::<Layout>(&d.join("layout.json")))
+--- a/crates/aurora-viewer/src/ui/twilight_fae.rs
++++ b/crates/aurora-viewer/src/ui/twilight_fae.rs
+@@ -10,6 +10,9 @@
+     pixels: Vec2,
+ }
+ fn art(ctx: &egui::Context, kind: u8) -> Option<Art> {
++    if ctx.data(|d| d.get_temp::<bool>(Id::unique("twilight-classic-skin")).unwrap_or(false)) {
++        return None;
++    }
+     let key = Id::unique(("twilight-fae-texture", kind));
+     let cached = ctx.data(|d| d.get_temp::<Art>(key));
+     cached.or_else(|| {
+@@ -74,7 +77,9 @@
+     size: Vec2,
+     selected: bool,
+ ) -> egui::Response {
+-    let texture = art(ui.ctx(), 0);
++    let Some(texture) = art(ui.ctx(), 0) else {
++        return ui.add_sized(size, egui::Button::new(label).selected(selected));
++    };
+     let slot = ui.painter().add(egui::Shape::Noop);
+     let text = egui::RichText::new(label).color(p.ink);
+     let text = if selected { text.strong() } else { text };
+@@ -86,7 +91,7 @@
+             .stroke(egui::Stroke::NONE)
+             .corner_radius(14),
+     );
+-    if let Some(texture) = texture {
++    {
+         let rect = response.rect;
+         let cap =
+             (rect.height() * texture.pixels.x * 0.22 / texture.pixels.y).min(rect.width() * 0.4);
+--- a/crates/aurora-i18n/locales/en.ftl
++++ b/crates/aurora-i18n/locales/en.ftl
+@@ -16488,3 +16488,7 @@
+ twilight-map-land-impact = Land impact { $used } / { $capacity }
+ twilight-map-land-unavailable = Parcel land impact unavailable for this location.
+ twilight-map-parcel-loading = Getting parcel details…
++twilight-login-interface = Interface
++twilight-login-interface-twilight = Twilight GUI
++twilight-login-interface-classic = Firestorm-style GUI
++twilight-login-interface-help = Choose a starting layout. You can change individual Twilight features in Settings.
+--- a/crates/aurora-i18n/locales/fr.ftl
++++ b/crates/aurora-i18n/locales/fr.ftl
+@@ -16477,3 +16477,7 @@
+ twilight-map-land-impact = Impact sur le terrain { $used } / { $capacity }
+ twilight-map-land-unavailable = Impact sur le terrain indisponible pour cet emplacement.
+ twilight-map-parcel-loading = Chargement des détails de la parcelle…
++twilight-login-interface = Interface
++twilight-login-interface-twilight = Interface Twilight
++twilight-login-interface-classic = Interface de style Firestorm
++twilight-login-interface-help = Choisissez une disposition de départ. Vous pouvez régler les fonctions Twilight dans les paramètres.
+--- a/crates/aurora-i18n/locales/ja.ftl
++++ b/crates/aurora-i18n/locales/ja.ftl
+@@ -16328,3 +16328,7 @@
+ twilight-map-land-impact = 土地への影響 { $used } / { $capacity }
+ twilight-map-land-unavailable = この場所の土地への影響は表示できません。
+ twilight-map-parcel-loading = 区画情報を取得中…
++twilight-login-interface = インターフェース
++twilight-login-interface-twilight = Twilight GUI
++twilight-login-interface-classic = Firestorm 風 GUI
++twilight-login-interface-help = 基本のレイアウトを選びます。Twilight の各機能は設定で変更できます。

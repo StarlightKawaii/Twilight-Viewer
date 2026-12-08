@@ -572,7 +572,7 @@ def prepare(source: Path, verify_git: bool = True, cargo_home: Path | None = Non
         dest = source / path
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(data)
-    for patch_name in ("workspace-directory-photo.patch", "map-workspace.patch"):
+    for patch_name in ("workspace-directory-photo.patch", "map-workspace.patch", "interface-preset.patch"):
         overlay_patch = ROOT / "overlay" / patch_name
         subprocess.run(
             ["patch", "--batch", "--forward", "--fuzz=0", "-p1", "-i", str(overlay_patch)],
