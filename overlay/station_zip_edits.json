@@ -1,0 +1,127 @@
+[
+  [
+    "crates/aurora-viewer/src/weather/mod.rs",
+    "    pub station_follow: bool,",
+    "    pub station_follow: bool,\n    pub station_travel: bool,"
+  ],
+  [
+    "crates/aurora-viewer/src/weather/mod.rs",
+    "station_follow: false, station_link:",
+    "station_follow: false, station_travel: false, station_link:"
+  ],
+  [
+    "crates/aurora-viewer/src/slapp.rs",
+    "    Preferences(String),",
+    "    Preferences(String),\n    WeatherStation(String),"
+  ],
+  [
+    "crates/aurora-viewer/src/slapp.rs",
+    "        \"preferences\" if tokens.len() == 2 => {",
+    "        \"twilightweather\" if tokens.len() == 2 && query.is_empty() => {\n            crate::weather::station::station_url(&unescape(token(1))).map(|u| AppLink::WeatherStation(u.to_string()))\n        }\n        \"preferences\" if tokens.len() == 2 => {"
+  ],
+  [
+    "crates/aurora-viewer/src/app/app_links.rs",
+    "            AppLink::Preferences(path) => {",
+    "            AppLink::WeatherStation(link) => {\n                if self.in_world() && !self.rlva_environment_windows_locked() {\n                    crate::weather::station::apply_link(&mut self.settings.weather, &link);\n                    self.env_ui.weather_open = true;\n                }\n            }\n            AppLink::Preferences(path) => {"
+  ],
+  [
+    "crates/aurora-viewer/src/ui/chat/app_links.rs",
+    "        AppLink::Preferences(path) =>",
+    "        AppLink::WeatherStation(_) => \"Link to Twilight Weather\".to_owned(),\n        AppLink::Preferences(path) =>"
+  ],
+  [
+    "crates/aurora-viewer/src/ui/chat/app_links.rs",
+    "        AppLink::Preferences(_) =>",
+    "        AppLink::WeatherStation(_) => \"Pair this weather station with your viewer\",\n        AppLink::Preferences(_) =>"
+  ],
+  [
+    "crates/aurora-viewer/src/ui/chat/action_marker.rs",
+    "AppLink::Preferences(_) => Self::Preferences",
+    "AppLink::Preferences(_) | AppLink::WeatherStation(_) => Self::Preferences"
+  ],
+  [
+    "crates/aurora-viewer/src/ui/weather_window.rs",
+    "ui.collapsing(\"Weather station\", |ui| {",
+    "egui::CollapsingHeader::new(\"Weather station\").default_open(true).show(ui, |ui| {"
+  ],
+  [
+    "crates/aurora-viewer/src/ui/weather_window.rs",
+    "Paste the link from HUD Options \u2192 Station link, then press Apply. Your viewer checks every four seconds and shares your metre tile while in the station\u2019s region.",
+    "Use HUD Options \u2192 Link to Twilight and click the chat link, or paste the address here and press Apply."
+  ],
+  [
+    "crates/aurora-viewer/src/ui/weather_window.rs",
+    "let id = ui.make_persistent_id(\"station-link-draft\");",
+    "let id = ui.make_persistent_id((\"station-link-draft\",w.station_attempt));"
+  ],
+  [
+    "crates/aurora-viewer/src/ui/weather_window.rs",
+    "        ui.checkbox(&mut w.station_bolts,",
+    "        ui.checkbox(&mut w.station_travel, \"Follow me across regions\");\n        ui.checkbox(&mut w.station_bolts,"
+  ],
+  [
+    "crates/aurora-viewer/src/ui/weather_window.rs",
+    "    // the main switch off, every card is greyed, its settings kept\n    ui.add_enabled_ui(w.enabled, |ui| {\n        ui.columns(2, |cols| {\n            let [left, right] = cols else { return };\n            left.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);\n            right.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);\n            precipitation_card(left, p, w);\n            left.add_space(4.0);\n            // what falls leaves it: greyed with the \"Falling\" card\n            left.add_enabled_ui(w.precipitation_on, |ui| ground_card(ui, p, w));\n            wind_card(right, p, w);\n            right.add_space(4.0);\n            thunder_card(right, p, w);\n            right.add_space(4.0);\n            northern_lights_card(right, p, w);\n        });\n    });\n",
+    "    if let Some(obs) = w.station_now.as_ref().filter(|_| w.station_follow) {\n        let mut drawn = obs.apply(w);\n        if let Some(cm) = obs.ground_depth() {\n            let source = if obs.depth_measured == 1 { \"reported\" } else { \"estimated\" };\n            ui.label(format!(\"Snow on the ground \u00b7 {cm:.1} cm ({source})\"));\n        }\n        if obs.flake_pct.is_some_and(|n| (0..=100).contains(&n)) { ui.label(\"Flake size estimated from ZIP weather\"); }\n        ui.columns(2, |cols| {\n            let [left,right] = cols else {return};\n            left.add_enabled_ui(false, |ui| precipitation_card(ui,p,&mut drawn));\n            ground_card(left,p,&mut drawn);\n            right.add_enabled_ui(false, |ui| { wind_card(ui,p,&mut drawn); thunder_card(ui,p,&mut drawn); });\n            northern_lights_card(right,p,w);\n        });\n        w.snow_settles=drawn.snow_settles;\n        w.snow_distance=drawn.snow_distance;\n        w.snow_footprints=drawn.snow_footprints;\n        w.snow_footprints_reach=drawn.snow_footprints_reach;\n        w.snow_on_avatars=drawn.snow_on_avatars;\n        w.ice=drawn.ice; w.snow_deep=drawn.snow_deep; w.snow_deep_reach=drawn.snow_deep_reach;\n        w.puddles=drawn.puddles; w.puddle_distance=drawn.puddle_distance;\n    } else {\n    // the main switch off, every card is greyed, its settings kept\n    ui.add_enabled_ui(w.enabled, |ui| {\n        ui.columns(2, |cols| {\n            let [left, right] = cols else { return };\n            left.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);\n            right.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);\n            precipitation_card(left, p, w);\n            left.add_space(4.0);\n            // what falls leaves it: greyed with the \"Falling\" card\n            left.add_enabled_ui(w.precipitation_on, |ui| ground_card(ui, p, w));\n            wind_card(right, p, w);\n            right.add_space(4.0);\n            thunder_card(right, p, w);\n            right.add_space(4.0);\n            northern_lights_card(right, p, w);\n        });\n    });\n    }\n"
+  ],
+  [
+    "crates/aurora-render/src/types.rs",
+    "    pub snow_lying: f32,",
+    "    pub snow_lying: f32,\n    /// ZIP weather depth normalized to the rendered 25 cm layer.\n    pub station_snow: Option<f32>,"
+  ],
+  [
+    "crates/aurora-render/src/types.rs",
+    "            snow_lying: 0.0,",
+    "            snow_lying: 0.0,\n            station_snow: None,"
+  ],
+  [
+    "crates/aurora-viewer/src/weather/mod.rs",
+    "            snow_lying: 0.0,",
+    "            snow_lying: 0.0,\n            station_snow: None,"
+  ],
+  [
+    "crates/aurora-viewer/src/app.rs",
+    "                snow_lying: if self.weather_now.snow_settles {",
+    "                station_snow: self.settings.weather.station_now.as_ref()\n                    .filter(|_| self.weather_now.snow_settles)\n                    .and_then(|o| o.ground_depth()).map(|cm| (cm / 25.0).clamp(0.0,1.0)),\n                snow_lying: if self.weather_now.snow_settles {"
+  ],
+  [
+    "crates/aurora-viewer/src/app.rs",
+    "                let terrain = obs.cloud_ground.unwrap_or_else(|| self.world.ground_height(render_eye).unwrap_or(0.0));\n                env.sky.station_cloud = Some(obs.cloud_layer(terrain));",
+    "                let terrain = self.world.ground_height(render_eye).unwrap_or(0.0);\n                let mut layer = obs.cloud_layer(terrain);\n                if self.world.main().is_some_and(|r| r.name != obs.region) {\n                    let thickness = layer[1] - layer[0];\n                    layer[0] = terrain.max(0.0) + 400.0;\n                    layer[1] = layer[0] + thickness;\n                }\n                env.sky.station_cloud = Some(layer);"
+  ],
+  [
+    "crates/aurora-render/src/renderer.rs",
+    "f.rain_look.snow_lying > 0.0 || self.rain_wet.origin",
+    "f.rain_look.snow_lying > 0.0 || f.rain_look.station_snow.is_some_and(|d| d > 0.0) || self.rain_wet.origin"
+  ],
+  [
+    "crates/aurora-render/src/renderer.rs",
+    "self.rain_wet.snow = self.rain_wet.snow.max(f.rain_look.snow_lying.clamp(0.0, 1.0));",
+    "self.rain_wet.snow = f.rain_look.station_snow.unwrap_or_else(|| self.rain_wet.snow.max(f.rain_look.snow_lying.clamp(0.0, 1.0)));"
+  ],
+  [
+    "crates/aurora-render/src/renderer.rs",
+    "        if !f.rain_look.snow_settles {",
+    "        if let Some(depth) = f.rain_look.station_snow {\n            u.snow_cover[1] = depth;\n            u.snow_cover[2] += 16.0;\n        }\n        if !f.rain_look.snow_settles {"
+  ],
+  [
+    "crates/aurora-render/src/shaders/env.wgsl",
+    "    return vec4<f32>(wet_h, amount, snow_depth, 1.0);",
+    "    if ((u32(frame.snow_cover.z + 0.5) & 16u) != 0u) {\n        snow_depth = frame.snow_cover.y * share;\n    }\n    return vec4<f32>(wet_h, amount, snow_depth, 1.0);"
+  ],
+  [
+    "crates/aurora-viewer/src/external_url.rs",
+    "Some(AppLink::Search { .. } | AppLink::Chat { .. }) => Request::Blocked",
+    "Some(AppLink::Search { .. } | AppLink::Chat { .. } | AppLink::WeatherStation(_)) => Request::Blocked"
+  ],
+  [
+    "crates/aurora-viewer/src/app/app_links.rs",
+    "                    crate::weather::station::apply_link(&mut self.settings.weather, &link);",
+    "                    crate::weather::station::apply_link(&mut self.settings.weather, &link);\n                    self.settings.save();"
+  ],
+  [
+    "crates/aurora-viewer/src/slapp.rs",
+    "    #[test]\n    fn generated_preference_links_round_trip(",
+    "    #[test]\n    fn pair_only_a_simulator_station() {\n        let link = \"secondlife:///app/twilightweather/https%3A%2F%2Fsimhost.agni.secondlife.io%3A12043%2Fcap%2F00000000-0000-0000-0000-000000000001\";\n        assert!(matches!(parse(link), Some(AppLink::WeatherStation(_))));\n        assert_eq!(parse(&link.replace(\"secondlife.io\",\"example.org\")),Some(AppLink::Unsupported));\n        assert_eq!(parse(&format!(\"{link}/extra\")),Some(AppLink::Unsupported));\n    }\n    #[test]\n    fn generated_preference_links_round_trip("
+  ]
+]

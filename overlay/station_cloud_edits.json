@@ -1,0 +1,67 @@
+[
+  [
+    "crates/aurora-render/src/types.rs",
+    "pub struct SkyParams {",
+    "pub struct SkyParams {\n    /// Station cloud base and top in region metres and its coverage (0..1).\n    /// None lets the parcel or region sky supply its usual clouds.\n    pub station_cloud: Option<[f32; 3]>,"
+  ],
+  [
+    "crates/aurora-render/src/types.rs",
+    "        SkyParams {\n            light_norm: sun,",
+    "        SkyParams {\n            station_cloud: None,\n            light_norm: sun,"
+  ],
+  [
+    "crates/aurora-viewer/src/world/env.rs",
+    "        let sky_params = SkyParams {",
+    "        let sky_params = SkyParams {\n            station_cloud: None,"
+  ],
+  [
+    "crates/aurora-viewer/src/app.rs",
+    "        let slots = self.scene.env_textures(&mut gfx.renderer, env.textures);",
+    "        // Only a followed station controls this sky. The environment lock,\n        // manual weather, hidden clouds and the studio keep their own sky.\n        if studio_view.is_none() && !self.settings.debug.hidden_types.clouds && !self.settings.debug.hidden_types.sky {\n            if let Some(obs) = self.settings.weather.station_now.as_ref() {\n                let terrain = obs.cloud_ground.unwrap_or_else(|| self.world.ground_height(render_eye).unwrap_or(0.0));\n                env.sky.station_cloud = Some(obs.cloud_layer(terrain));\n                env.sky.cloud_scale = 0.0;\n            }\n        }\n        let slots = self.scene.env_textures(&mut gfx.renderer, env.textures);"
+  ],
+  [
+    "crates/aurora-render/src/renderer.rs",
+    "    curvature: [f32; 4],",
+    "    curvature: [f32; 4],\n    station_cloud: [f32; 4],"
+  ],
+  [
+    "crates/aurora-render/src/renderer.rs",
+    "        u.curvature = Curvature::new(f.camera_pos, f.curvature).uniform();",
+    "        u.curvature = Curvature::new(f.camera_pos, f.curvature).uniform();\n        u.station_cloud = f.sky.station_cloud.map_or([0.0; 4], |[base, top, cover]| [base, top, cover, 1.0]);"
+  ],
+  [
+    "crates/aurora-render/src/renderer.rs",
+    "    rain_far: wgpu::RenderPipeline,",
+    "    rain_far: wgpu::RenderPipeline,\n    station_cloud: wgpu::RenderPipeline,"
+  ],
+  [
+    "crates/aurora-render/src/renderer.rs",
+    "        let rain_far = pipe(PipeDesc {",
+    "        let station_cloud = pipe(PipeDesc {\n            vb: Vb::None,\n            cull: None,\n            blend: Some(suppress),\n            write_mask: wgpu::ColorWrites::ALL,\n            depth_write: false,\n            depth_compare: wgpu::CompareFunction::Always,\n            ..base(\"station cloud layer\", \"vs_rain_wet\", \"fs_station_cloud\")\n        });\n        let rain_far = pipe(PipeDesc {"
+  ],
+  [
+    "crates/aurora-render/src/renderer.rs",
+    "            rain_far: rain_far.resolve(&mut done),",
+    "            rain_far: rain_far.resolve(&mut done),\n            station_cloud: station_cloud.resolve(&mut done),"
+  ],
+  [
+    "crates/aurora-render/src/renderer.rs",
+    "            // rain prototype: wet ground and puddles, under the transparent",
+    "            // Draw only the section of the cloud layer in front of opaque\n            // geometry. Water, wet surfaces and transparent objects follow.\n            if !f.cutout && !f.hide_sky && f.sky.station_cloud.is_some_and(|layer| layer[2] > 0.0) {\n                pass.set_pipeline(&self.pipelines.station_cloud);\n                pass.draw(0..3, 0..1);\n            }\n            // rain prototype: wet ground and puddles, under the transparent"
+  ],
+  [
+    "crates/aurora-render/src/shaders/common.wgsl",
+    "    curvature: vec4<f32>,       // planet curvature (apply_curvature): xy the main camera (region m), z 1 / 2R (0: flat), w unused",
+    "    curvature: vec4<f32>,       // planet curvature (apply_curvature): xy the main camera (region m), z 1 / 2R (0: flat), w unused\n    station_cloud: vec4<f32>,   // bottom and top (region m), coverage, station follows"
+  ],
+  [
+    "crates/aurora-render/src/shaders/env.wgsl",
+    "@fragment\nfn fs_rain_far(",
+    "// Intersect the visible ray with a finite layer in region coordinates.\n// Keep the entry at zero when the camera is already inside the layer.\nfn station_cloud_interval(z: f32, dz: f32, bottom: f32, top: f32, scene: f32) -> vec2<f32> {\n    let limit = min(scene, 18000.0);\n    if (abs(dz) < 0.00001) {\n        if (z < bottom || z > top) { return vec2<f32>(0.0); }\n        return vec2<f32>(0.0, limit);\n    }\n    let a = (bottom - z) / dz;\n    let b = (top - z) / dz;\n    return vec2<f32>(max(0.0, min(a, b)), min(limit, max(a, b)));\n}\n\n@fragment\nfn fs_station_cloud(in: RainWetOut) -> @location(0) vec4<f32> {\n    let layer = frame.station_cloud;\n    if (layer.z <= 0.0 || camera_underwater()) { discard; }\n    let uv = screen_uv(in.clip.xy);\n    let cam = frame.camera_pos.xyz;\n    let dir = normalize(world_from_depth(uv, 0.5) - cam);\n    let depth = scene_depth_at(uv);\n    var scene = 18000.0;\n    if (depth > 0.0) { scene = distance(cam, world_from_depth(uv, depth)); }\n    let hit = station_cloud_interval(cam.z, dir.z, layer.x, layer.y, scene);\n    if (hit.y <= hit.x) { discard; }\n    let length_m = min(hit.y - hit.x, 4500.0);\n    let step_m = length_m / 6.0;\n    let drift = frame.rain_wind.xy * 0.15;\n    var optical = 0.0;\n    for (var i = 0; i < 6; i++) {\n        let p = cam + dir * (hit.x + (f32(i) + 0.5) * step_m);\n        let xy = p.xy - drift;\n        let h = (p.z - layer.x) / (layer.y - layer.x);\n        let shape = smoothstep(0.0, 0.22, h) * (1.0 - smoothstep(0.62, 1.0, h));\n        let broad = gradient_noise(vec3<f32>(xy / 740.0, 1.3 + h * 0.23));\n        let detail = gradient_noise(vec3<f32>(xy / 176.0, 4.2 + h * 0.64));\n        let threshold = mix(0.76, 0.20, layer.z);\n        let density = smoothstep(threshold - 0.09, threshold + 0.18, broad * 0.74 + detail * 0.26);\n        optical += density * shape * step_m * mix(0.004, 0.017, layer.z);\n    }\n    let a = (1.0 - exp(-optical)) * (1.0 - smoothstep(12000.0, 18000.0, hit.x));\n    if (a < 0.002) { discard; }\n    let sun = max(dot(dir, frame.sky_light.xyz), 0.0);\n    let lit = frame.sky_ambient.rgb * 0.82 + frame.sky_sunlight.rgb * (0.32 + 0.22 * sun);\n    let colour = max(vec3<f32>(0.012), lit * mix(1.0, 0.73, layer.z));\n    return vec4<f32>(colour * a, a);\n}\n\n@fragment\nfn fs_rain_far("
+  ],
+  [
+    "crates/aurora-render/src/shaders/env.wgsl",
+    "clamp(veil * heavy * heavy * 1.25,",
+    "clamp(select(veil, 0.0, frame.station_cloud.w > 0.5) * heavy * heavy * 1.25,"
+  ]
+]

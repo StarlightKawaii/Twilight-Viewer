@@ -554,6 +554,9 @@ def prepare(source: Path, verify_git: bool = True, cargo_home: Path | None = Non
     write("crates/aurora-viewer/src/ui/monitor/frame_limiter.rs", (ROOT / "overlay/frame_limiter.rs").read_text())
     monitor_locale = 'crates/aurora-i18n/locales/en.ftl'
     write(monitor_locale, read(monitor_locale) + (ROOT / "overlay/frame_limiter.ftl").read_text())
+    from patch_station_weather import apply as apply_station_weather
+    apply_station_weather(ROOT,read,write,edit)
+    edit('crates/aurora-viewer/src/ui/login.rs', '                ui.label(RichText::new(text).size(12.5).color(col));\n                let (r, _) = ui.allocate_exact_size(Vec2::splat(14.0), Sense::hover());\n                img(ui, icons, icon, r, col);', '                if matches!(&info.version, VersionState::NotConfigured) {\n                    ui.hyperlink_to("Nightly", "https://www.starlightkawaii.com/twilight-viewer#photo-mode-update");\n                    ui.hyperlink_to("Stable", "https://www.starlightkawaii.com/twilight-viewer#downloads");\n                } else {\n                    ui.label(RichText::new(text).size(12.5).color(col));\n                    let (r, _) = ui.allocate_exact_size(Vec2::splat(14.0), Sense::hover());\n                    img(ui, icons, icon, r, col);\n                }')
     changes['assets/branding/twilight.ico']=icon_bytes(ROOT)
     changes.update(vendor_intel(ROOT))
     for path in locale_files(source):
@@ -598,6 +601,7 @@ def prepare(source: Path, verify_git: bool = True, cargo_home: Path | None = Non
 
 def patch_digest() -> str:
     paths = [ROOT / "upstream.lock.json", *sorted((ROOT / "overlay").rglob("*")), *sorted((ROOT / "assets").rglob("*")), Path(__file__).resolve(), ROOT / "tools/brand_icon.py", ROOT / "tools/vendor_wgpu.py", ROOT / "tools/patch_studio.py", ROOT / "tools/patch_twilight14.py", ROOT / "tools/patch_hud_pointer.py", ROOT / "tools/patch_preferences.py", ROOT / "tools/patch_tpv.py", ROOT / "tools/patch_first_person_menu.py", ROOT / "tools/patch_quit_style.py", ROOT / "tools/patch_visual_effects.py", ROOT / "tools/patch_camera_surfaces.py", ROOT / "tools/patch_hud_marble_nearby.py", ROOT / "tools/patch_cache_crowd.py", ROOT / "tools/patch_raster_ui.py", ROOT / "tools/patch_adaptive_detail.py", ROOT / "tools/patch_marble_pace.py", ROOT / "tools/patch_graphics_safety.py", ROOT / "tools/patch_firestorm_alpha.py", ROOT / "tools/patch_workspace_inventory.py", ROOT / "tools/patch_toolbar_world_tags.py", ROOT / "tools/patch_rez_surface.py", ROOT / "tools/patch_blocked_details.py", ROOT / "tools/patch_preview_detail_followup.py", ROOT / "tools/patch_workflow_controls.py", ROOT / "tools/patch_appearance_presence.py", ROOT / "tools/patch_shared_ui.py", ROOT / "tools/patch_first_person_position.py", ROOT / "tools/patch_windows.py", ROOT / "tools/patch_chat_display.py", ROOT / "tools/patch_chat_dialog.py", ROOT / "tools/patch_photo_chat.py", ROOT / "tools/patch_first_person_dialogs.py"]
+    paths.append(ROOT / "tools/patch_station_weather.py")
     # macOS adds AppleDouble sidecars on drives such as exFAT. They describe
     # filesystem metadata, not the patch, and can change when files are copied.
     return digest(b"".join(p.relative_to(ROOT).as_posix().encode() + b"\0" + p.read_bytes() for p in paths if p.is_file() and not p.name.startswith("._")))
