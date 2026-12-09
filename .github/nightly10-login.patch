@@ -1,0 +1,20 @@
+--- a/upstream/crates/aurora-viewer/src/ui/login.rs
++++ b/upstream/crates/aurora-viewer/src/ui/login.rs
+@@ -698,9 +698,14 @@
+         ui.horizontal(|ui| {
+             ui.label(RichText::new(aurora_i18n::tr!("ui-login-latest")).size(12.5).color(p.muted));
+             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+-                ui.label(RichText::new(text).size(12.5).color(col));
+-                let (r, _) = ui.allocate_exact_size(Vec2::splat(14.0), Sense::hover());
+-                img(ui, icons, icon, r, col);
++                if matches!(&info.version, VersionState::NotConfigured) {
++                    ui.hyperlink_to("Nightly", "https://www.starlightkawaii.com/twilight-viewer#photo-mode-update");
++                    ui.hyperlink_to("Stable", "https://www.starlightkawaii.com/twilight-viewer#downloads");
++                } else {
++                    ui.label(RichText::new(text).size(12.5).color(col));
++                    let (r, _) = ui.allocate_exact_size(Vec2::splat(14.0), Sense::hover());
++                    img(ui, icons, icon, r, col);
++                }
+             });
+         });
+         if info.can_check_updates {

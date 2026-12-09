@@ -33,28 +33,44 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: true
           persist-credentials: false
       - name: Prepare and verify the exact release source
         run: |
           set -eu
           rustup toolchain install 1.100.0 --profile minimal --target "$TARGET"
           echo "RUSTUP_TOOLCHAIN=1.100.0" >> "$GITHUB_ENV"
-          gpu="$RUNNER_TEMP/cargo-source/git/checkouts/wgpu-pinned/6c13013"
-          git init -q "$gpu"
-          git -C "$gpu" fetch -q --depth 1 https://github.com/Aurora-Viewer/wgpu.git 6c13013b3f9c8a7e45154d45d120ada0cbe55a23
-          git -C "$gpu" checkout -q --detach FETCH_HEAD
-          CARGO_HOME="$RUNNER_TEMP/cargo-source" RUSTUP_TOOLCHAIN=1.100.0 python3 tools/prepare_source.py upstream
-          python3 - <<'PY'
-          import hashlib, json
+          archive="$RUNNER_TEMP/viewer-source.tar.gz"
+          curl -fsSL --retry 3 -o "$archive" "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/Twilight-Viewer-$VERSION-source.tar.gz"
+          mkdir -p upstream
+          tar -xzf "$archive" -C upstream --strip-components=2 Twilight-Viewer/upstream
+          if shasum -a 256 "$archive" | grep -q '^7eaedad0fa9db2689d568d7b059a1001746aa8280dc03eb5dadb009778845657 '; then
+            patch -p1 < .github/nightly10-login.patch
+            cp overlay/twilight-build.txt upstream/crates/aurora-version/twilight-build.txt
+            python3 - <<'PYTHON'
+          import hashlib, json, sys
           from pathlib import Path
-          root = Path('upstream')
-          paths = json.loads((root / '.twilight-patched.json').read_text())['files']
-          digest = hashlib.sha256(json.dumps(paths, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
-          assert digest == 'b47e2c929584d6b97199a7d7b31ef16509b616c0a9bdf60efcc47aa1077da77a', digest
-          for path, expected in paths.items():
-              assert hashlib.sha256((root / path).read_bytes()).hexdigest() == expected, path
-          PY
+          sys.path.insert(0, 'tools')
+          import prepare_source
+          up = Path('upstream')
+          marker = up / '.twilight-patched.json'
+          data = json.loads(marker.read_text())
+          for path in ['crates/aurora-version/twilight-build.txt', 'crates/aurora-viewer/src/ui/login.rs']:
+              data['files'][path] = hashlib.sha256((up / path).read_bytes()).hexdigest()
+          data['patch_sha256'] = prepare_source.patch_digest()
+          marker.write_text(json.dumps(data, indent=2) + '\n')
+          PYTHON
+          fi
+          python3 tools/prepare_source.py upstream
+          python3 - <<'PYTHON'
+          import hashlib
+          from pathlib import Path
+          up = Path('upstream')
+          digest = hashlib.sha256()
+          for path in sorted(up.rglob('*'), key=lambda p: p.relative_to(up).as_posix()):
+              if path.is_file():
+                  digest.update(path.relative_to(up).as_posix().encode() + b'\0' + hashlib.sha256(path.read_bytes()).digest())
+          assert digest.hexdigest() == 'e46ac58ca052382872532f13557f8ae8f409ed9feaa4ab6f1506767c1270e3e6', digest.hexdigest()
+          PYTHON
       - name: Install the Windows cross compiler
         if: matrix.platform == 'Windows'
         run: |
