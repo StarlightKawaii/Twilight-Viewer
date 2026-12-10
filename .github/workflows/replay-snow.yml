@@ -1,4 +1,4 @@
-name: Isolate Metal shader paths in offline Nightly 11
+name: Check the depth-only fallback and night visibility in offline Nightly 11
 on:
   push:
     branches: [qa/nightly11-weather-36]
@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        frame: [simple, local, dry, both, nofallback]
+        frame: [baseline, night, safenight, ready]
     steps:
       - name: Replay the offline scene with the packaged viewer
         env:
@@ -34,23 +34,12 @@ jobs:
           path=Path('upstream/crates/aurora-render/src/shaders/env.wgsl')
           src=path.read_text()
           mode=os.environ['FRAME']
-          if mode in ('simple','both'):
-              a=src.index('    let shade = shadow_factor(',src.index('fn snow_cover_lit('))
-              b=src.index('    // Keep exposed powder',a)
-              src=src[:a]+'''    let cavity = (0.86 + 0.14 * height) * (1.0 - 0.4 * pressed);
-              let direct = max(dot(sn,frame.sun_dir.xyz),0.0) * frame.sky_obj_light.rgb * frame.sun_dir.w;
-              var color = (frame.sky_ambient.rgb * 0.8 + direct * 0.65) * vec3<f32>(0.89,0.94,1.0) * cavity;
-          ''' + src[b:]
-          if mode=='local':
-              src=src.replace('ll_classic_diffuse(base, sn, world, shade, clip, a)','ll_classic_sun_ambient(base, sn, shade, clip, a) * ll_final_scale()').replace('shade_pbr(base, 0.0, 0.85, 1.0, sn, view, world, lifted, clip, false)','base * frame.sky_ambient.rgb')
-          if mode in ('dry','both'):
-              a=src.index('    let cam = ',src.index('fn rain_wet_surface('))
-              b=src.index('\n}',a)
-              src=src[:a]+'    return vec4<f32>(0.0);'+src[b:]
-          if mode=='nofallback':
+          if mode in ('safenight','ready'):
               a=src.index('    let uv = ',src.index('fn fs_rain_wet('))
               b=src.index('\n}',a)
-              src=src[:a]+'    return vec4<f32>(0.0);'+src[b:]
+              src=src[:a]+"    // While surface materials are loading, the depth-only pass has no\n    // reliable access to material projectors on Metal. Keep accumulating\n    // weather in the map. Show the full surface as soon as it is ready.\n    return vec4<f32>(0.0);"+src[b:]
+          if mode in ('safenight','night'):
+              src=src.replace('0.022, 0.028, 0.038','0.055, 0.068, 0.095')
           path.write_text(src)
           PY
           export HOME=$(mktemp -d)
