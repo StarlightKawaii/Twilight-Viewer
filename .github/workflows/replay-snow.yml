@@ -1,0 +1,60 @@
+name: Measure Nightly 11 flurries from independent Mac sessions
+on:
+  push:
+    branches: [qa/nightly11-weather-36]
+    paths: ['.github/workflows/replay-snow.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  render:
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        frame: [760, 800, 865, 940, 658, 630]
+    steps:
+      - name: Replay the offline scene with the packaged viewer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FRAME: ${{ matrix.frame }}
+        run: |
+          set -eu
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/48482007645" --jq .head_sha)" = "f8911f49f97f741bf9d70dfb76c5e81872031a6e"
+          gh run download 48482007645 --name nightly11-Mac --repo "$GITHUB_REPOSITORY" --dir archives
+          ditto -x -k archives/*-Mac-arm64.zip installed
+          mkdir output
+          if [ "$FRAME" = 760 ]; then
+            mkdir -p output/inspect
+            tar -xzf archives/*source.tar.gz -C output/inspect --include '*/crates/aurora-render/src/*' --include '*/crates/aurora-viewer/src/*'
+          fi
+          export TWILIGHT_OFFLINE_TEST=1 AURORA_DEMO=1 TWILIGHT_WOODLAND=flurries AURORA_DEMO_POS=98,63 AURORA_DEMO_CLOUDS=fair AURORA_DEMO_CLOUDS_PITCH=-10 AURORA_WINDOW_SIZE=1280,800 AURORA_CAPTURE_EXIT=1 AURORA_CAPTURE_FRAMES="$FRAME" AURORA_CAPTURE="$PWD/output/flurries-$FRAME.png" AURORA_DEMO_UI_FEATURE=off
+          export HOME=$(mktemp -d)
+          "installed/Twilight Viewer.app/Contents/MacOS/twilight-viewer" >"output/log-$FRAME.txt" 2>&1
+          grep 'Woodland demo: flurries; offline scene;' "output/log-$FRAME.txt"
+          ! grep -Ei 'Validation Error|Shader compilation failed|Device lost' "output/log-$FRAME.txt" || exit 1
+          test -s "output/flurries-$FRAME.png"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: flake-${{ matrix.frame }}
+          path: output
+          retention-days: 3
+  compare:
+    needs: render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Compare exposed terrain and elevated patio under identical conditions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh run download "$GITHUB_RUN_ID" --pattern 'flake-*' --dir frames --repo "$GITHUB_REPOSITORY" --merge
+          PYTHONPATH=tools python3 - <<'PY'
+          from pathlib import Path
+          from smoke_image import check_flurries
+          check_flurries([Path('frames') / f'flurries-{n}.png' for n in (630,658,760,800,865,940)])
+          PY
