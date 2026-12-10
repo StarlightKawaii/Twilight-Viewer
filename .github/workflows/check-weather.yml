@@ -39,10 +39,13 @@ jobs:
           ' >> upstream/crates/aurora-viewer/src/weather/personal.rs
       - name: Validate the scene shaders
         working-directory: upstream
-        run: cargo test --profile ci --locked -p aurora-render --lib scene_shader_is_valid -- --nocapture
+        run: |
+          cargo test --profile ci --locked -p aurora-render --lib scene_shader_is_valid -- --nocapture
       - name: Check renderer ground memory
         working-directory: upstream
-        run: cargo test --profile ci --locked -p aurora-render --lib weather -- --nocapture
+        run: |
+          cargo test --profile ci --locked -p aurora-render --lib weather -- --nocapture
       - name: Test sky independence, place search, preferences and cold accumulation
         working-directory: upstream
-        run: cargo test --profile ci --locked -p aurora-viewer --bin aurora-viewer weather:: -- --nocapture
+        run: |
+          cargo test --profile ci --locked -p aurora-viewer --bin aurora-viewer weather:: -- --nocapture
