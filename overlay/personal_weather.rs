@@ -13,7 +13,7 @@ use tokio::runtime::Handle;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Mode { Zip, Manual, Legacy }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Clock { #[default] SecondLife, Zip }
+pub enum Clock { SecondLife, #[default] Zip }
 
 impl WeatherSettings {
     pub fn mode(&self) -> Mode {

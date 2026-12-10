@@ -88,6 +88,9 @@ jobs:
             test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Contents/Info.plist")" = 35
             TWILIGHT_OFFLINE_TEST=1 "$app/Contents/MacOS/twilight-viewer" --check-personal-weather
             python3 tools/capture_woodland.py "$app/Contents/MacOS/twilight-viewer" deliver
+            swift tools/read_screenshot.swift deliver/nightly11-about.png > "$RUNNER_TEMP/about-ocr.txt"
+            cat "$RUNNER_TEMP/about-ocr.txt"
+            grep -Eiq 'nightly[[:space:]]*11' "$RUNNER_TEMP/about-ocr.txt"
             mv "$dist/Twilight-Viewer-$VERSION-macos-arm64.zip" "deliver/Twilight-Viewer-$VERSION-Mac-arm64.zip"
             mv "$dist/Twilight-Viewer-$VERSION-source.tar.gz" deliver/
           else

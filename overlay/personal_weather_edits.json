@@ -170,5 +170,21 @@
       "        AppLink::WeatherStation(_) => \"Pair this weather station with your viewer\",\n",
       ""
     ]
+  ],
+  "crates/aurora-render/src/renderer.rs": [
+    [
+      "            u.weather_lights[3]=c;\n",
+      ""
+    ],
+    [
+      "u.weather_lights=[sun,moon,stars,0.0];",
+      "u.weather_lights=[sun,moon,stars,f.rain_look.air_temp.unwrap_or(0.0)];"
+    ]
+  ],
+  "crates/aurora-viewer/src/cli.rs": [
+    [
+      "title_with(get().title.as_deref(), env!(\"AURORA_BUILD_PROFILE\"), aurora_version::version())",
+      "title_with(get().title.as_deref(), env!(\"AURORA_BUILD_PROFILE\"), &aurora_version::display_version())"
+    ]
   ]
 }
