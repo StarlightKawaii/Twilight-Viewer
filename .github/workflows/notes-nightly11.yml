@@ -1,0 +1,41 @@
+name: Link the Nightly 11 About page to Build 36
+on:
+  push:
+    branches: [qa/nightly11-weather-36]
+    paths: ['.github/workflows/notes-nightly11.yml']
+permissions:
+  contents: write
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Point the existing Nightly 11 notes at the verified downloads and preserve prior files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, subprocess
+          base='repos/StarlightKawaii/Twilight-Viewer/releases/'
+          def get(path):
+              return json.loads(subprocess.check_output(['gh','api',base+path]))
+          old=get('tags/v0.1.5-nightly.11')
+          new=get('tags/v0.1.5-nightly.11-build36')
+          assert old['prerelease'] and old['id']==476192795 and old['updated_at']=='2026-12-10T04:57:35Z'
+          assert new['prerelease'] and not new['draft'] and new['id']==476770068
+          assert get('latest')['tag_name']=='v0.1.4'
+          assert {'sha256:7efdc42178117408d4507f2c131128baeff4594ed840cbe7d7d0059fb615a66b', 'sha256:9817f80461fc3e18c26a73d1cc446fcd4070f2a93471411c84feeacbc69fc112'} <= {a['digest'] for a in new['assets']}
+          heading='# Twilight Viewer Nightly 11'
+          assert old['body'].startswith(heading) and 'build36' not in old['body']
+          notice=(
+              '> **Nightly 11 · Build 36** is available for [Mac and Windows](https://www.starlightkawaii.com/twilight-viewer#photo-mode-update). '
+              'See the [weather changes](https://www.starlightkawaii.com/twilight-viewer/changelog#nightly-11) or the '
+              '[Build 36 files and source](https://github.com/StarlightKawaii/Twilight-Viewer/releases/tag/v0.1.5-nightly.11-build36). '
+              'The files attached below are the earlier Nightly 11 build.'
+          )
+          updated=old['body'].replace(heading,heading+'\n\n'+notice,1)
+          changed=json.loads(subprocess.check_output(['gh','api','--method','PATCH',base+str(old['id']),'--input','-'],input=json.dumps({'body':updated}).encode()))
+          assert notice in changed['body'] and changed['prerelease']
+          assert sorted(a['id'] for a in old['assets'])==sorted(a['id'] for a in changed['assets'])
+          assert get('latest')['tag_name']=='v0.1.4'
+          print('Verified the About release link. The previous package files and stable release are unchanged.')
+          PY
