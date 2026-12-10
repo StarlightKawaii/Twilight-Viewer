@@ -1,0 +1,31 @@
+name: Assemble the woodland photo previews
+on:
+  push:
+    branches: [site/nightly11-woodland-photos]
+    paths: ['.github/workflows/woodland-photo-layout.yml','website/woodland/layout.mjs']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  photos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Assemble the photos from the reference and the captured Nightly 11 controls
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          mkdir -p inputs
+          for part in setup city manual; do
+            gh run download 48477191278 --name "photo-chrome-$part" --dir inputs
+          done
+          curl -A 'Mozilla/5.0' -fsSL --retry 3 'https://www.starlightkawaii.com/twilight-viewer/previews/01-main-menu.webp' -o inputs/main-menu.webp
+          echo '3d8bdbf4613d0f2f1fc046dda37140a0d4775cbc56f97cf69a7af1435bf6eb3d  inputs/main-menu.webp' | sha256sum -c -
+          npm install --no-save --no-package-lock --prefix website/woodland sharp@0.34.4
+          node website/woodland/layout.mjs
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git config user.name 'github-actions[bot]'
+          git add website/woodland/photos
+          git commit -m 'Export the illustrated weather previews with original viewer controls'
+          git push origin HEAD:site/nightly11-woodland-photos
