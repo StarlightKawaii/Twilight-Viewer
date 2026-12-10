@@ -1,7 +1,6 @@
 name: Photograph the packaged Woodland demo
 on:
-  push:
-    branches: [qa/nightly11-woodland]
+  workflow_dispatch:
 permissions:
   actions: read
   contents: read
