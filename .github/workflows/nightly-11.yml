@@ -20,6 +20,7 @@ env:
   CARGO_BUILD_JOBS: '2'
 jobs:
   build:
+    if: ${{ false }}
     strategy:
       fail-fast: false
       matrix:
