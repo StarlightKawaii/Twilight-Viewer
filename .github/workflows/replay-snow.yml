@@ -1,4 +1,4 @@
-name: Test early surface setup and frame changes in offline Nightly 11
+name: Isolate Metal shader paths in offline Nightly 11
 on:
   push:
     branches: [qa/nightly11-weather-36]
@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        frame: [ssr, noaa, nopost, noshadow]
+        frame: [simple, local, dry, both, nofallback]
     steps:
       - name: Replay the offline scene with the packaged viewer
         env:
@@ -25,20 +25,43 @@ jobs:
           ditto -x -k archives/*-Mac-arm64.zip installed
           mkdir output
           export TWILIGHT_OFFLINE_TEST=1 AURORA_DEMO=1 TWILIGHT_WOODLAND=flurries AURORA_DEMO_POS=98,63 AURORA_DEMO_CLOUDS=fair AURORA_DEMO_CLOUDS_PITCH=-10 AURORA_WINDOW_SIZE=1280,800 AURORA_CAPTURE_EXIT=1 AURORA_CAPTURE_FRAMES="630,658,760,800,865,940,1010" AURORA_CAPTURE="$PWD/output/flurries-$FRAME.png" AURORA_DEMO_UI_FEATURE=off
-          case "$FRAME" in
-            ssr) export AURORA_SSR=1;;
-            noaa) export AURORA_AA=none AURORA_SSR=1 AURORA_SHADOWS=0;;
-            nopost) export AURORA_HDR=0 AURORA_AA=none;;
-            noshadow) export AURORA_SHADOWS=0;;
-          esac
+          mkdir -p upstream
+          tar -xzf archives/*source.tar.gz -C upstream --strip-components=2 Twilight-Viewer/upstream/crates/aurora-render/src/shaders
+          export AURORA_DEMO_WATER_SHADERS=1
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          path=Path('upstream/crates/aurora-render/src/shaders/env.wgsl')
+          src=path.read_text()
+          mode=os.environ['FRAME']
+          if mode in ('simple','both'):
+              a=src.index('    let shade = shadow_factor(',src.index('fn snow_cover_lit('))
+              b=src.index('    // Keep exposed powder',a)
+              src=src[:a]+'''    let cavity = (0.86 + 0.14 * height) * (1.0 - 0.4 * pressed);
+              let direct = max(dot(sn,frame.sun_dir.xyz),0.0) * frame.sky_obj_light.rgb * frame.sun_dir.w;
+              var color = (frame.sky_ambient.rgb * 0.8 + direct * 0.65) * vec3<f32>(0.89,0.94,1.0) * cavity;
+          ''' + src[b:]
+          if mode=='local':
+              src=src.replace('ll_classic_diffuse(base, sn, world, shade, clip, a)','ll_classic_sun_ambient(base, sn, shade, clip, a) * ll_final_scale()').replace('shade_pbr(base, 0.0, 0.85, 1.0, sn, view, world, lifted, clip, false)','base * frame.sky_ambient.rgb')
+          if mode in ('dry','both'):
+              a=src.index('    let cam = ',src.index('fn rain_wet_surface('))
+              b=src.index('\n}',a)
+              src=src[:a]+'    return vec4<f32>(0.0);'+src[b:]
+          if mode=='nofallback':
+              a=src.index('    let uv = ',src.index('fn fs_rain_wet('))
+              b=src.index('\n}',a)
+              src=src[:a]+'    return vec4<f32>(0.0);'+src[b:]
+          path.write_text(src)
+          PY
           export HOME=$(mktemp -d)
           "installed/Twilight Viewer.app/Contents/MacOS/twilight-viewer" >"output/log-$FRAME.txt" 2>&1
+          ! grep 'offline water shader' "output/log-$FRAME.txt" || exit 1
           grep 'Woodland demo:' "output/log-$FRAME.txt"
           ! grep -Ei 'Validation Error|Shader compilation failed|Device lost' "output/log-$FRAME.txt" || exit 1
           test -s "output/flurries-$FRAME-1010.png"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: trace-${{ matrix.frame }}
+          name: shader-${{ matrix.frame }}
           path: output
           retention-days: 3
