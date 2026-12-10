@@ -1,0 +1,591 @@
+--- a/crates/aurora-render/src/renderer.rs
++++ b/crates/aurora-render/src/renderer.rs
+@@ -234,6 +234,7 @@
+     /// Planet curvature (`Curvature::uniform`): xy the main camera, z 1 / 2R.
+     curvature: [f32; 4],
+     station_cloud: [f32; 4],
++    weather_lights: [f32; 4],
+ }
+ 
+ /// Must match `ShadowParams` in object.wgsl.
+@@ -2941,24 +2942,25 @@
+ 
+     /// One frame of a rain of `rain` and a snow of `snow` with the camera at
+     /// `at`; `ice`: puddles freeze in the snow.
+-    fn advance(&mut self, rain: f32, snow: f32, at: Vec2, ice: bool, deep: bool, extent: f32) {
++    fn advance(&mut self, rain: f32, snow: f32, at: Vec2, ice: bool, deep: bool, extent: f32, air_temp: Option<f32>) {
+         let now = Instant::now();
+         let dt = self.last.map_or(0.0, |t| now.duration_since(t).as_secs_f32().min(1.0));
+         let rain = rain.clamp(0.0, 1.0);
+         // frozen: the standing water stays (no drain), as ice
+-        let frozen = ice && rain <= 0.0 && (snow > 0.0 || self.snow > 0.05);
++        let frozen = air_temp.map_or(ice && rain <= 0.0 && (snow > 0.0 || self.snow > 0.05), |c| c<=0.0);
++        let drying = air_temp.map(|c| 10800.0/(0.3+0.06*c.max(0.0)));
+         if frozen {
+         } else if rain > self.level {
+             self.level += (rain - self.level) * (1.0 - (-dt * (0.5 + rain) / RAIN_FILL_SECS).exp());
+         } else {
+-            self.level += (rain - self.level) * (1.0 - (-dt / RAIN_DRAIN_SECS).exp());
++            self.level += (rain - self.level) * (1.0 - (-dt / drying.unwrap_or(RAIN_DRAIN_SECS)).exp());
+         }
+         if rain > 0.0 {
+             self.level = self.level.max(1e-3);
+             self.soak += (1.0 - self.soak) * (1.0 - (-dt * (0.5 + rain) / RAIN_SOAK_SECS).exp());
+             self.soak = self.soak.max(1e-3);
+         } else if !frozen {
+-            self.soak *= (-dt / RAIN_DRY_SECS).exp();
++            self.soak *= (-dt / drying.unwrap_or(RAIN_DRY_SECS)).exp();
+         }
+         let snow = snow.clamp(0.0, 1.0);
+         // (AURORA_SNOW_LYING reaches it as `RainLook::snow_lying`, the floor
+@@ -2969,7 +2971,7 @@
+             self.snow = self.snow.max(1e-3);
+         } else {
+             let melt = if rain > 0.0 { SNOW_RAIN_MELT_SECS } else { SNOW_MELT_SECS };
+-            self.snow *= (-dt / melt).exp();
++            self.snow *= (-dt * air_temp.map_or(1.0, |c| (c/10.0).clamp(0.0,4.0)) / melt).exp();
+         }
+         let was = self.origin;
+         let active = rain > 0.0 || snow > 0.0 || self.soak > RAIN_WET_DRY || self.level > RAIN_WET_DRY || self.snow > RAIN_WET_DRY;
+@@ -8018,6 +8020,13 @@
+             u.snow_cover[1] = depth;
+             u.snow_cover[2] += 16.0;
+         }
++        if let Some(wet) = f.rain_look.station_water {
++            u.rain_wet[3] = wet; u.rain_wet_step[3] = wet.sqrt(); u.snow_cover[2] += 32.0;
++        }
++        if let Some(c) = f.rain_look.air_temp {
++            u.snow_cover[2] += if c<=0.0 {192.0} else {128.0};
++            u.weather_lights[3]=c;
++        }
+         if !f.rain_look.snow_settles {
+             u.snow_cover[2] += 8.0;
+         }
+@@ -8039,6 +8048,8 @@
+         // centred on the main camera in every pass (`f` is the main view's,
+         // reflections and probes included)
+         u.curvature = Curvature::new(f.camera_pos, f.curvature).uniform();
++        let [sun,moon,stars]=f.sky.weather_lights;
++        u.weather_lights=[sun,moon,stars,0.0];
+         u.station_cloud = f.sky.station_cloud.map_or([0.0; 4], |[base, top, cover]| [base, top, cover, 1.0]);
+         u.rain_look = [
+             f32::from(u8::from(f.rain_look.puddles)),
+@@ -9434,7 +9445,7 @@
+         // its textures anew (the old ones kept if video memory refuses
+         // them, tried again later) and starts its texels again from the
+         // open's wetness and snow so far
+-        let busy = rain > 0.0 || snow > 0.0 || f.rain_look.snow_lying > 0.0 || f.rain_look.station_snow.is_some_and(|d| d > 0.0) || self.rain_wet.origin.is_some();
++        let busy = rain > 0.0 || snow > 0.0 || f.rain_look.snow_lying > 0.0 || f.rain_look.station_water.is_some_and(|x| x > 0.0) || f.rain_look.station_snow.is_some_and(|d| d > 0.0) || self.rain_wet.origin.is_some();
+         let wet_texels = (wet_extent_wanted(f.rain_look.memory_reach, busy) * RAIN_WET_TEXELS_PER_M) as u32;
+         if wet_texels != self.water_effects.rain_wet_size {
+             let lost = self.lost.get();
+@@ -9455,8 +9466,10 @@
+         let extent = self.water_effects.rain_wet_size as f32 / RAIN_WET_TEXELS_PER_M;
+         self.follow_shelter(f.camera_pos);
+         self.rain_wet.snow = f.rain_look.station_snow.unwrap_or_else(|| self.rain_wet.snow.max(f.rain_look.snow_lying.clamp(0.0, 1.0)));
+-        self.rain_wet
+-            .advance(rain, snow, f.camera_pos.truncate(), f.rain_look.ice, f.rain_look.deep_snow, extent);
++        if let Some(water) = f.rain_look.station_water {
++            self.rain_wet.level=water; self.rain_wet.soak=water.sqrt();
++        }
++        self.rain_wet.advance(rain, snow, f.camera_pos.truncate(), f.rain_look.ice, f.rain_look.deep_snow, extent, f.rain_look.air_temp);
+         // footprints while snow lies and they are wanted
+         let trail_on = f.rain_look.footprints && (snow > 0.0 || self.rain_wet.snow > RAIN_WET_DRY) && !f.cutout;
+         let trail_extent = f.rain_look.trail_extent.clamp(16.0, 128.0);
+@@ -14082,7 +14095,7 @@
+     fn a_new_size_keeps_the_weather_so_far() {
+         let mut wet = RainWet::default();
+         for _ in 0..3 {
+-            wet.advance(1.0, 0.0, Vec2::new(10.0, 20.0), false, false, 128.0);
++            wet.advance(1.0, 0.0, Vec2::new(10.0, 20.0), false, false, 128.0, None);
+             std::thread::sleep(Duration::from_millis(5));
+         }
+         let (soak, level) = (wet.soak, wet.level);
+@@ -14091,7 +14104,7 @@
+         // the texels start again (every place new to it, `step.z` -1),
+         // as wet as the open is: not dried, not drained
+         wet.restart_texels();
+-        wet.advance(1.0, 0.0, Vec2::new(10.0, 20.0), false, false, 256.0);
++        wet.advance(1.0, 0.0, Vec2::new(10.0, 20.0), false, false, 256.0, None);
+         assert_eq!(wet.step[2], -1.0);
+         assert!(wet.soak >= soak && wet.level >= level);
+         assert_eq!(wet.step[3], wet.soak);
+@@ -14105,14 +14118,14 @@
+         // ground (not fresh, the old corner where the new one is)
+         let at = Vec2::new(250.0, 40.0);
+         let mut wet = RainWet::default();
+-        wet.advance(1.0, 0.0, at, false, false, 128.0);
++        wet.advance(1.0, 0.0, at, false, false, 128.0, None);
+         let mut trail = SnowTrail::default();
+         trail.advance(true, 1.0, at, 0.0, 32.0);
+         let by = Vec2::new(-256.0, 0.0);
+         wet.shift(by);
+         trail.shift(by);
+         std::thread::sleep(Duration::from_millis(2));
+-        wet.advance(1.0, 0.0, at + by, false, false, 128.0);
++        wet.advance(1.0, 0.0, at + by, false, false, 128.0, None);
+         trail.advance(true, 1.0, at + by, 0.0, 32.0);
+         assert!(wet.step[2] >= 0.0);
+         assert_eq!([wet.step[0], wet.step[1]], [wet.uniform[0], wet.uniform[1]]);
+--- a/crates/aurora-render/src/shaders/common.wgsl
++++ b/crates/aurora-render/src/shaders/common.wgsl
+@@ -136,6 +136,7 @@
+     snow_far: vec4<f32>,        // x how far the snow lying is drawn (m), whatever falls (while it snows and while it melts); yzw unused
+     curvature: vec4<f32>,       // planet curvature (apply_curvature): xy the main camera (region m), z 1 / 2R (0: flat), w unused
+     station_cloud: vec4<f32>,   // bottom and top (region m), coverage, station follows
++    weather_lights: vec4<f32>,  // sun, moon, stars, air temperature
+ };
+ 
+ // frame.features.x: "HDR and Emissive" off, the Legacy Viewer's G-buffer has
+--- a/crates/aurora-render/src/shaders/env.wgsl
++++ b/crates/aurora-render/src/shaders/env.wgsl
+@@ -435,20 +435,35 @@
+     let sd = normalize(frame.sky_sun.xyz);
+     if (frame.tex_slots.y != 0u) {
+         let s = body_disc(d, sd, 0.5, frame.sky_sun.w, frame.tex_slots.y);
+-        c = mix(c, s.rgb, s.a);
++        c = mix(c, s.rgb, s.a * frame.weather_lights.x);
+         // the Legacy Viewer's sun quad writes depth and hides every star
+         // behind it, even where it is clear: here only as much as it covers
+-        hidden = s.a;
++        hidden = s.a * frame.weather_lights.x;
+     }
+     if (frame.tex_slots.z != 0u) {
+         let md = normalize(frame.sky_moon.xyz);
+         let m = body_disc(d, md, 0.45, frame.sky_moon.w, frame.tex_slots.z);
+         if (m.a > 2.0 / 255.0) {
+             let fade = select(1.0, clamp(md.z * md.z * 4.0, 0.0, 1.0), md.z > 0.0);
+-            c = mix(c, m.rgb * frame.sky_misc.z, m.a * fade);
++            c = mix(c, m.rgb * frame.sky_misc.z, m.a * fade * frame.weather_lights.y);
+             // SL-14113: the moon's kept texels write depth, the stars behind
+             // them are hidden
+-            hidden = 1.0;
++            hidden = max(hidden,frame.weather_lights.y);
++        }
++    }
++    // Use the region's moon direction and scale until its texture is ready.
++    if (frame.station_cloud.w>0.5 && frame.tex_slots.z==0u && frame.sky_moon.w>0.0 && frame.sky_moon.z>0.0) {
++        let md=normalize(frame.sky_moon.xyz);
++        let mu=dot(d,md);
++        let radius=0.045*frame.sky_moon.w;
++        if (mu>0.0) {
++            let tangent=(d-md*mu)/radius;
++            let r2=dot(tangent,tangent);
++            let alpha=(1.0-smoothstep(0.90,1.0,r2))*frame.weather_lights.y;
++            let normal=tangent-md*sqrt(max(0.0,1.0-r2));
++            let face=max(dot(normal,sd),0.0)*frame.sky_misc.z;
++            c=mix(c,vec3<f32>(0.83,0.87,0.93)*face,alpha);
++            hidden=max(hidden,alpha);
+         }
+     }
+     // (frame.features.w: the main view's clouds are composited over the sky
+@@ -462,7 +477,8 @@
+     let cover = 1.0 - clouds.a;
+     // stars and Milky Way (above) behind the clouds and the sun and moon; the
+     // aurora, in the atmosphere, behind the clouds only
+-    col += (sky_stars(d, col, foot) * (1.0 - hidden) + aurora_sky(d)) * cover;
++    let night = select(1.0, 1.0-smoothstep(-0.20,0.025,sd.z),frame.station_cloud.w>0.5);
++    col += (sky_stars(d, col, foot) * (1.0-hidden) * night * frame.weather_lights.z + aurora_sky(d)) * cover;
+     if (frame.tex_slots.y == 0u) {
+         let mu = dot(d, sd);
+         let disk = smoothstep(0.99955, 0.9997, mu) * clamp(sd.z * 10.0 + 1.0, 0.0, 1.0);
+@@ -1987,7 +2003,9 @@
+ // The puddles are ice: they may freeze (the Ice setting, bit 2) and it
+ // snows or snow lies.
+ fn puddles_frozen() -> bool {
+-    return (u32(frame.snow_cover.z + 0.5) & 2u) != 0u && !snow_melting() && (snowing() || frame.snow_cover.y > 0.05);
++    let flags=u32(frame.snow_cover.z+0.5);
++    if ((flags & 128u)!=0u) {return (flags & 2u)!=0u && (flags & 64u)!=0u;}
++    return (flags & 2u) != 0u && !snow_melting() && (snowing() || frame.snow_cover.y > 0.05);
+ }
+ 
+ // How hard it rains, for what water does (the wet ground, puddles, rings,
+@@ -2671,8 +2689,9 @@
+     }
+     if (heavy > 0.0) {
+         amount += (1.0 - amount) * (1.0 - exp(-dt * (0.5 + heavy) / 8.0));
++    } else if ((u32(frame.snow_cover.z+0.5) & 128u)!=0u) {
++        if (frame.weather_lights.w>0.0) {amount=min(amount,frame.rain_wet_step.w*share);}
+     } else if (!puddles_frozen()) {
+-        // dries after; frozen, the water stays as ice
+         amount *= exp(-dt / 120.0);
+     }
+     // the snow: it builds where it falls (the place's reached surface is
+@@ -2687,11 +2706,13 @@
+         // who comes in late sees what has built up)
+         snow_depth = max(snow_depth, frame.snow_cover.y * share);
+     } else {
+-        snow_depth *= exp(-dt / select(900.0, 120.0, snow_melting()));
++        let thermal=select(1.0,clamp(frame.weather_lights.w/10.0,0.0,4.0),(u32(frame.snow_cover.z+0.5)&128u)!=0u);
++        snow_depth *= exp(-dt*thermal / select(900.0, 120.0, snow_melting()));
+     }
+     if ((u32(frame.snow_cover.z + 0.5) & 16u) != 0u) {
+         snow_depth = frame.snow_cover.y * share;
+     }
++    if ((u32(frame.snow_cover.z+0.5)&32u)!=0u) {amount=frame.rain_wet_step.w*share;}
+     return vec4<f32>(wet_h, amount, snow_depth, 1.0);
+ }
+ 
+@@ -3874,8 +3895,11 @@
+     let a = (1.0 - exp(-optical)) * (1.0 - smoothstep(12000.0, 18000.0, hit.x));
+     if (a < 0.002) { discard; }
+     let sun = max(dot(dir, frame.sky_light.xyz), 0.0);
+-    let lit = frame.sky_ambient.rgb * 0.82 + frame.sky_sunlight.rgb * (0.32 + 0.22 * sun);
+-    let colour = max(vec3<f32>(0.012), lit * mix(1.0, 0.73, layer.z));
++    let day = smoothstep(-0.15,0.18,frame.sky_sun.z);
++    let moon = (1.0-day)*smoothstep(-0.035,0.18,frame.sky_moon.z)*clamp(frame.sky_misc.z,0.0,1.0);
++    let lit = frame.sky_ambient.rgb * (0.035+0.785*day+0.12*moon)
++        + frame.sky_sunlight.rgb * (day+0.16*moon)*(0.32+0.22*sun);
++    let colour = max(vec3<f32>(0.0),lit*mix(1.0,0.73,layer.z));
+     return vec4<f32>(colour * a, a);
+ }
+ 
+--- a/crates/aurora-render/src/types.rs
++++ b/crates/aurora-render/src/types.rs
+@@ -1473,6 +1473,7 @@
+     /// Station cloud base and top in region metres and its coverage (0..1).
+     /// None lets the parcel or region sky supply its usual clouds.
+     pub station_cloud: Option<[f32; 3]>,
++    pub weather_lights: [f32; 3],
+     /// Direction towards the dominant light (sun, or moon at night), z-up,
+     /// with z clamped to >= -0.1.
+     pub light_norm: Vec3,
+@@ -1548,7 +1549,7 @@
+     fn default() -> Self {
+         let sun = Vec3::new(0.0, 0.7, 0.7).normalize();
+         SkyParams {
+-            station_cloud: None,
++            station_cloud: None, weather_lights: [1.0;3],
+             light_norm: sun,
+             sunlight: Vec3::new(0.7342, 0.7815, 0.8999),
+             object_sunlight: Vec3::new(0.7342, 0.7815, 0.8999),
+@@ -1686,6 +1687,8 @@
+     pub snow_lying: f32,
+     /// ZIP weather depth normalized to the rendered 25 cm layer.
+     pub station_snow: Option<f32>,
++    pub station_water: Option<f32>,
++    pub air_temp: Option<f32>,
+     /// Snow lying on the ground is drawn ("Snow settles"), whatever falls
+     /// now: off, none at once, nor while what lay melts after the weather
+     /// turned to rain or cleared (the memory keeps it, unseen).
+@@ -1743,7 +1746,7 @@
+             snow_distance: 60.0,
+             deep_reach: 15.0,
+             snow_lying: 0.0,
+-            station_snow: None,
++            station_snow: None, station_water: None, air_temp: None,
+             snow_settles: true,
+             footprints: false,
+             trail_extent: 32.0,
+--- a/crates/aurora-version/twilight-build.txt
++++ b/crates/aurora-version/twilight-build.txt
+@@ -1 +1 @@
+-33
++34
+--- a/crates/aurora-viewer/src/app.rs
++++ b/crates/aurora-viewer/src/app.rs
+@@ -12764,19 +12764,37 @@
+                 log::info!("{}", env.describe(&sky_frame));
+             }
+         }
+-        // Only a followed station controls this sky. The environment lock,
+-        // manual weather, hidden clouds and the studio keep their own sky.
+-        if studio_view.is_none() && !self.settings.debug.hidden_types.clouds && !self.settings.debug.hidden_types.sky {
+-            if let Some(obs) = self.settings.weather.station_now.as_ref() {
+-                let terrain = self.world.ground_height(render_eye).unwrap_or(0.0);
+-                let mut layer = obs.cloud_layer(terrain);
+-                if self.world.main().is_some_and(|r| r.name != obs.region) {
+-                    let thickness = layer[1] - layer[0];
+-                    layer[0] = terrain.max(0.0) + 400.0;
+-                    layer[1] = layer[0] + thickness;
+-                }
+-                env.sky.station_cloud = Some(layer);
+-                env.sky.cloud_scale = 0.0;
++        let weather = &self.settings.weather;
++        if studio_view.is_none() && !self.world.rlva.has("setenv") && !self.settings.debug.hidden_types.sky {
++            let station = weather.station_now.as_ref();
++            let manual = station.is_none() && weather.enabled && weather.manual_sky;
++            if manual || (station.is_some() && weather.station_sky) {
++                let ground = self.world.ground_height(render_eye).unwrap_or(0.0).max(0.0);
++                let mut layer = if let Some(obs) = station {
++                    let mut layer = obs.cloud_layer(ground);
++                    if self.world.main().is_some_and(|r| r.name != obs.region) {
++                        let height=layer[1]-layer[0];
++                        layer[0]=ground+400.0;layer[1]=layer[0]+height;
++                    }
++                    layer
++                } else {
++                    let cover=weather.cloud_amount.clamp(0.0,1.0);
++                    [ground+400.0,ground+495.0+cover*110.0,cover]
++                };
++                if self.settings.debug.hidden_types.clouds {layer[2]=0.0;}
++                let [sun,moon,stars]=weather.sky_lights.map(|x| x.clamp(0.0,1.0));
++                let day=env.sky.sun_dir.z>=0.0;
++                let lamp=if day {sun} else {moon};
++                let (beam,ambient)=crate::weather::sky::transmission(layer,render_eye,env.sun_dir,self.weather_wind.drift);
++                env.sun_color*=beam*lamp;
++                env.sky.object_sunlight*=beam*lamp;
++                env.sky.sunlight*=lamp*ambient;
++                env.sky.ambient*=ambient;
++                env.zenith*=ambient;env.horizon*=ambient;env.ground*=ambient;env.fog_color*=ambient;
++                env.sky.sun_moon_glow_factor*=lamp;
++                env.sky.weather_lights=[sun,moon,stars];
++                env.sky.station_cloud=Some(layer);
++                env.sky.cloud_scale=0.0;
+             }
+         }
+         let slots = self.scene.env_textures(&mut gfx.renderer, env.textures);
+@@ -13146,7 +13164,12 @@
+                 // frame (#3642)
+                 station_snow: self.settings.weather.station_now.as_ref()
+                     .filter(|_| self.weather_now.snow_settles)
+-                    .and_then(|o| o.ground_depth()).map(|cm| (cm / 25.0).clamp(0.0,1.0)),
++                    .and_then(|o| o.surface_now().0).map(|cm| (cm / 25.0).clamp(0.0,1.0)),
++                station_water: self.settings.weather.station_now.as_ref()
++                    .and_then(|o| o.surface_now().1).map(|mm| mm/6.0),
++                air_temp: self.settings.weather.station_now.as_ref().map_or_else(
++                    || (self.weather_now.enabled && self.weather_now.manual_temperature).then_some(self.weather_now.temperature_c),
++                    |o| o.temperature_c),
+                 snow_lying: if self.weather_now.snow_settles {
+                     static LYING: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
+                     LYING
+@@ -13166,7 +13189,7 @@
+             look: None,
+             look_thumbs: None,
+             clouds: crate::world::env::clouds_frame(
+-                self.settings.twilight_effect(self.settings.volumetric_clouds),
++                self.settings.twilight_effect(self.settings.volumetric_clouds) && env.sky.station_cloud.is_none(),
+                 self.world.main_region,
+                 Some(env.sky.cloud_texture)
+                     .filter(|slot| *slot != 0)
+--- a/crates/aurora-viewer/src/ui/weather_window.rs
++++ b/crates/aurora-viewer/src/ui/weather_window.rs
+@@ -81,12 +81,43 @@
+             });
+         }
+     });
++    egui::CollapsingHeader::new("Sky").default_open(true).show(ui, |ui| {
++        let station=w.station_now.as_ref().filter(|_| w.station_follow);
++        let on=if let Some(o)=station {
++            ui.checkbox(&mut w.station_sky,"Use station sky");
++            ui.label(format!("Cloud cover from station · {:.0}%", o.cloud_layer(0.0)[2]*100.0));
++            w.station_sky
++        } else {
++            if ui.checkbox(&mut w.manual_sky,"Use weather sky").changed() && w.manual_sky { w.enabled=true; }
++            ui.add_enabled(w.manual_sky,egui::Slider::new(&mut w.cloud_amount,0.0..=1.0).text("Cloud cover").custom_formatter(|v,_|format!("{:.0}%",v*100.0)));
++            w.manual_sky && w.enabled
++        };
++        ui.add_enabled_ui(on,|ui| {
++            for (value,label) in w.sky_lights.iter_mut().zip(["Sunlight","Moonlight","Stars"]) {
++                ui.add(egui::Slider::new(value,0.0..=1.0).text(label).custom_formatter(|v,_|format!("{:.0}%",v*100.0)));
++            }
++        });
++        ui.small("Sun and moon follow your selected Second Life environment.");
++    });
++    egui::CollapsingHeader::new("Ground conditions").default_open(true).show(ui, |ui| {
++        if let Some(o)=w.station_now.as_ref().filter(|_| w.station_follow) {
++            if let Some(c)=o.temperature_c {ui.label(format!("ZIP air temperature · {:.1} °C / {:.1} °F",c,c*1.8+32.0));}
++            else {ui.label("ZIP air temperature unavailable");}
++            if let Some(mm)=o.surface_now().1 {
++                let label=if mm<0.01 {"Dry"} else if o.temperature_c.is_some_and(|c|c<=0.0) {"Frozen surface water"} else {"Wet ground"};
++                ui.label(format!("{label} · {mm:.1} mm estimated surface water"));
++            }
++        } else {
++            ui.checkbox(&mut w.manual_temperature,"Use air temperature");
++            ui.add_enabled(w.manual_temperature,egui::Slider::new(&mut w.temperature_c,-50.0..=50.0).text("Air temperature").suffix(" °C"));
++        }
++    });
+     summary(ui, p, w);
+     ui.add_space(4.0);
+     if let Some(obs) = w.station_now.as_ref().filter(|_| w.station_follow) {
+         let mut drawn = obs.apply(w);
+-        if let Some(cm) = obs.ground_depth() {
+-            let source = if obs.depth_measured == 1 { "reported" } else { "estimated" };
++        if let Some(cm) = obs.surface_now().0 {
++            let source = if obs.depth_measured == 1 && obs.ground_depth().is_some_and(|d| (d-cm).abs()<0.05) { "reported" } else { "estimated" };
+             ui.label(format!("Snow on the ground · {cm:.1} cm ({source})"));
+         }
+         if obs.flake_pct.is_some_and(|n| (0..=100).contains(&n)) { ui.label("Flake size estimated from ZIP weather"); }
+--- a/crates/aurora-viewer/src/weather/mod.rs
++++ b/crates/aurora-viewer/src/weather/mod.rs
+@@ -2,6 +2,7 @@
+ //! section sets, kept in the settings. It is drawn for your view only.
+ 
+ pub mod station;
++pub mod sky;
+ 
+ use glam::Vec2;
+ use serde::{Deserialize, Serialize};
+@@ -80,6 +81,13 @@
+ #[serde(default)]
+ pub struct WeatherSettings {
+     pub station_follow: bool,
++    pub manual_sky: bool,
++    pub station_sky: bool,
++    pub cloud_amount: f32,
++    /// Sunlight, moonlight and stars as fractions of the region's selected sky.
++    pub sky_lights: [f32; 3],
++    pub manual_temperature: bool,
++    pub temperature_c: f32,
+     pub station_travel: bool,
+     pub station_link: String,
+     pub station_bolts: bool,
+@@ -162,6 +170,7 @@
+ impl Default for WeatherSettings {
+     fn default() -> Self {
+         Self {
++            manual_sky: false, station_sky: true, cloud_amount: 0.5, sky_lights: [1.0;3], manual_temperature: false, temperature_c: 10.0,
+             station_follow: false, station_travel: false, station_link: String::new(), station_bolts: true, station_status: String::new(), station_attempt: 0, station_now: None,
+             enabled: false,
+             precipitation_on: false,
+@@ -420,6 +429,8 @@
+             // the app gives AURORA_SNOW_LYING's floor (demo captures)
+             snow_lying: 0.0,
+             station_snow: None,
++            station_water: None,
++            air_temp: (self.enabled && self.manual_temperature).then_some(self.temperature_c),
+             memory_reach: self.memory_reach(),
+             // the same while it melts as while it fell
+             snow_distance: self.snow_distance.clamp(*SNOW_DISTANCE.start(), *SNOW_DISTANCE.end()),
+--- /dev/null
++++ b/crates/aurora-viewer/src/weather/sky.rs
+@@ -0,0 +1,69 @@
++//! Regional daylight filtered through the same cloud volume drawn by Twilight.
++use glam::{Vec2, Vec3};
++
++fn smooth(lo: f32, hi: f32, x: f32) -> f32 {
++    let t = ((x - lo) / (hi - lo)).clamp(0.0, 1.0);
++    t * t * (3.0 - 2.0 * t)
++}
++// Match pcg3 and gradient_noise in env.wgsl for the one lighting sample per frame.
++fn gradient(p: Vec3) -> Vec3 {
++    let mut v = (p.as_ivec3() + glam::IVec3::splat(4096)).to_array().map(|n| (n as u32).wrapping_mul(1664525).wrapping_add(1013904223));
++    for pass in 0..2 {
++        v[0]=v[0].wrapping_add(v[1].wrapping_mul(v[2]));
++        v[1]=v[1].wrapping_add(v[2].wrapping_mul(v[0]));
++        v[2]=v[2].wrapping_add(v[0].wrapping_mul(v[1]));
++        if pass==0 { v=v.map(|x| x^(x>>16)); }
++    }
++    Vec3::from_array(v.map(|x| (x & 65535) as f32 / 32767.5 - 1.0 + 0.0001)).normalize()
++}
++fn noise(p: Vec3) -> f32 {
++    let i=p.floor(); let f=p-i; let u=f*f*f*(f*(f*6.0-15.0)+10.0);
++    let mut value=0.0;
++    for z in [0.0,1.0] { for y in [0.0,1.0] { for x in [0.0,1.0] {
++        let o=Vec3::new(x,y,z);
++        let weights=Vec3::ONE-u+o*(2.0*u-Vec3::ONE);
++        value+=gradient(i+o).dot(f-o)*weights.x*weights.y*weights.z;
++    }}}
++    (0.5+0.75*value).clamp(0.0,1.0)
++}
++/// The direct beam gets a small diffuse floor. Ambient light changes more gently.
++pub fn transmission(layer: [f32;3], eye: Vec3, light: Vec3, drift: Vec2) -> (f32,f32) {
++    let [bottom,top,cover]=layer;
++    if cover<=0.0 || eye.z>=top || top<=bottom {return (1.0,1.0);}
++    let ambient=1.0-0.42*cover*cover*((top-eye.z)/(top-bottom)).clamp(0.0,1.0);
++    if light.z<=0.0 {return (1.0,ambient);}
++    let start=((bottom-eye.z)/light.z).max(0.0);
++    let stop=((top-eye.z)/light.z).min(18000.0);
++    if start>=stop {return (1.0,ambient);}
++    let step=(stop-start).min(4500.0)/6.0;
++    let mut optical=0.0;
++    for k in 0..6 {
++        let p=eye+light*(start+(k as f32+0.5)*step);
++        let xy=p.truncate()-drift*0.15;
++        let h=(p.z-bottom)/(top-bottom);
++        let shape=smooth(0.0,0.22,h)*(1.0-smooth(0.62,1.0,h));
++        let broad=noise((xy/740.0).extend(1.3+h*0.23));
++        let detail=noise((xy/176.0).extend(4.2+h*0.64));
++        let threshold=0.76-0.56*cover;
++        let density=smooth(threshold-0.09,threshold+0.18,0.74*broad+0.26*detail);
++        optical+=density*shape*step*(0.004+0.013*cover);
++    }
++    let shade=(1.0-(-optical).exp())*(1.0-smooth(12000.0,18000.0,start));
++    (1.0-0.90*shade,ambient)
++}
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn clear_above_broken_and_overcast() {
++        let eye=Vec3::new(45.,55.,25.);
++        assert_eq!(transmission([420.,620.,0.],eye,Vec3::Z,Vec2::ZERO),(1.,1.));
++        assert_eq!(transmission([420.,620.,1.],Vec3::Z*700.,Vec3::Z,Vec2::ZERO),(1.,1.));
++        let (direct,ambient)=transmission([420.,620.,0.98],eye,Vec3::Z,Vec2::ZERO);
++        assert!(direct<0.5 && ambient>direct && ambient<1.);
++        let (mut min,mut max)=(1.0_f32,0.0_f32);
++        for x in 0..64 {let (d,_)=transmission([420.,620.,0.5],Vec3::new(x as f32*50.,0.,25.),Vec3::Z,Vec2::ZERO);min=min.min(d);max=max.max(d);}
++        assert!(max-min>0.15);
++    }
++}
++
+--- a/crates/aurora-viewer/src/weather/station.rs
++++ b/crates/aurora-viewer/src/weather/station.rs
+@@ -37,6 +37,11 @@
+     #[serde(default)] pub flake_pct: Option<i16>,
+     #[serde(default)] pub depth_mm: Option<i32>,
+     #[serde(default)] pub depth_measured: u8,
++    #[serde(default)] pub temperature_c: Option<f32>,
++    #[serde(default)] pub surface_time: Option<i64>,
++    #[serde(default)] pub snow_rate: Option<f32>,
++    #[serde(default)] pub water_mm: Option<f32>,
++    #[serde(default)] pub water_rate: Option<f32>,
+ }
+ 
+ pub(crate) fn station_url(text: &str) -> Option<Url> {
+@@ -90,6 +95,19 @@
+         self.depth_mm.filter(|d| (0..=25400).contains(d)).map(|d| d as f32 / 10.0)
+     }
+ 
++    pub fn surface_at(&self, now: i64) -> (Option<f32>, Option<f32>) {
++        let hours=self.surface_time.map_or(0.0,|t| now.saturating_sub(t).clamp(0,7200) as f32 / 3600.0);
++        let rate=self.snow_rate.unwrap_or(0.0).clamp(-200.0,100.0);
++        let snow=self.ground_depth().map(|cm| (cm+rate*hours/10.0).max(0.0));
++        let melt=self.ground_depth().map_or(0.0,|cm| (cm-snow.unwrap_or(cm)).max(0.0));
++        let water=self.water_mm.filter(|x| (0.0..=6.0).contains(x))
++            .map(|mm| (mm+self.water_rate.unwrap_or(0.0).clamp(-5.0,20.0)*hours+melt).clamp(0.0,6.0));
++        (snow,water)
++    }
++    pub fn surface_now(&self) -> (Option<f32>, Option<f32>) {
++        let now=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs() as i64;
++        self.surface_at(now)
++    }
+     fn weather_path(&self, region: &str, travel: bool, xy: (u8,u8)) -> Result<String, &'static str> {
+         if travel && self.portable == 1 {
+             return Ok("weather/current".to_owned());
+@@ -442,7 +460,7 @@
+             size: 1,
+             lightning: 1,
+             cloud_cover: None,
+-            cloud_ground: None, portable: 1, precip_pct: None, flake_pct: None, depth_mm: None, depth_measured: 0,
++            cloud_ground: None, portable: 1, precip_pct: None, flake_pct: None, depth_mm: None, depth_measured: 0, temperature_c: None, surface_time: None, snow_rate: None, water_mm: None, water_rate: None,
+         }
+     }
+     #[test]
+@@ -475,6 +493,15 @@
+         assert_eq!(obs.apply(&manual).amount,0.16);
+         obs.depth_mm=Some(-1); assert_eq!(obs.ground_depth(),None);
+         assert!(!manual.station_travel);
++    }
++    #[test]
++    fn frozen_warm_and_drying_surface() {
++        let mut o=snow();o.surface_time=Some(1000);o.depth_mm=Some(100);o.snow_rate=Some(0.0);
++        o.water_mm=Some(2.0);o.water_rate=Some(0.0);
++        assert_eq!(o.surface_at(4600),(Some(10.0),Some(2.0)));
++        o.snow_rate=Some(-10.0);o.water_rate=Some(-0.5);
++        assert_eq!(o.surface_at(4600),(Some(9.0),Some(2.5)));
++        o.depth_mm=Some(0);assert_eq!(o.surface_at(4600),(Some(0.0),Some(1.5)));
+     }
+     #[test]
+     fn requires_a_simulator_capability() {
+--- a/crates/aurora-viewer/src/world/env.rs
++++ b/crates/aurora-viewer/src/world/env.rs
+@@ -274,7 +274,7 @@
+             1.0
+         };
+         let sky_params = SkyParams {
+-            station_cloud: None,
++            station_cloud: None, weather_lights: [1.0;3],
+             light_norm,
+             // skyV.glsl: "magic 0.7 to match legacy color" for the moon
+             sunlight: if sun_up { sky.sunlight } else { sky.sunlight * 0.7 },

@@ -69,3 +69,6 @@ def apply(root,read,write,edit):
         edit(path, before, after)
     for path, before, after in json.loads((root/"overlay/station_zip_edits.json").read_text()):
         edit(path, before, after)
+    write("crates/aurora-viewer/src/weather/sky.rs",(root/"overlay/weather_sky.rs").read_text())
+    for path, before, after in json.loads((root/"overlay/station_sky_edits.json").read_text()):
+        edit(path, before, after)

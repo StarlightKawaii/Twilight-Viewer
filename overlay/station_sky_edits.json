@@ -1,0 +1,217 @@
+[
+  [
+    "crates/aurora-viewer/src/weather/mod.rs",
+    "pub mod station;",
+    "pub mod station;\npub mod sky;"
+  ],
+  [
+    "crates/aurora-viewer/src/weather/mod.rs",
+    "    pub station_follow: bool,",
+    "    pub station_follow: bool,\n    pub manual_sky: bool,\n    pub station_sky: bool,\n    pub cloud_amount: f32,\n    /// Sunlight, moonlight and stars as fractions of the region's selected sky.\n    pub sky_lights: [f32; 3],\n    pub manual_temperature: bool,\n    pub temperature_c: f32,"
+  ],
+  [
+    "crates/aurora-viewer/src/weather/mod.rs",
+    "station_follow: false, station_travel:",
+    "manual_sky: false, station_sky: true, cloud_amount: 0.5, sky_lights: [1.0;3], manual_temperature: false, temperature_c: 10.0,\n            station_follow: false, station_travel:"
+  ],
+  [
+    "crates/aurora-viewer/src/weather/mod.rs",
+    "            station_snow: None,",
+    "            station_snow: None,\n            station_water: None,\n            air_temp: (self.enabled && self.manual_temperature).then_some(self.temperature_c),"
+  ],
+  [
+    "crates/aurora-render/src/types.rs",
+    "    pub station_snow: Option<f32>,",
+    "    pub station_snow: Option<f32>,\n    pub station_water: Option<f32>,\n    pub air_temp: Option<f32>,"
+  ],
+  [
+    "crates/aurora-render/src/types.rs",
+    "            station_snow: None,",
+    "            station_snow: None, station_water: None, air_temp: None,"
+  ],
+  [
+    "crates/aurora-render/src/types.rs",
+    "    pub station_cloud: Option<[f32; 3]>,",
+    "    pub station_cloud: Option<[f32; 3]>,\n    pub weather_lights: [f32; 3],"
+  ],
+  [
+    "crates/aurora-render/src/types.rs",
+    "            station_cloud: None,",
+    "            station_cloud: None, weather_lights: [1.0;3],"
+  ],
+  [
+    "crates/aurora-viewer/src/world/env.rs",
+    "            station_cloud: None,",
+    "            station_cloud: None, weather_lights: [1.0;3],"
+  ],
+  [
+    "crates/aurora-viewer/src/app.rs",
+    "        // Only a followed station controls this sky. The environment lock,\n        // manual weather, hidden clouds and the studio keep their own sky.\n        if studio_view.is_none() && !self.settings.debug.hidden_types.clouds && !self.settings.debug.hidden_types.sky {\n            if let Some(obs) = self.settings.weather.station_now.as_ref() {\n                let terrain = self.world.ground_height(render_eye).unwrap_or(0.0);\n                let mut layer = obs.cloud_layer(terrain);\n                if self.world.main().is_some_and(|r| r.name != obs.region) {\n                    let thickness = layer[1] - layer[0];\n                    layer[0] = terrain.max(0.0) + 400.0;\n                    layer[1] = layer[0] + thickness;\n                }\n                env.sky.station_cloud = Some(layer);\n                env.sky.cloud_scale = 0.0;\n            }\n        }\n",
+    "        let weather = &self.settings.weather;\n        if studio_view.is_none() && !self.world.rlva.has(\"setenv\") && !self.settings.debug.hidden_types.sky {\n            let station = weather.station_now.as_ref();\n            let manual = station.is_none() && weather.enabled && weather.manual_sky;\n            if manual || (station.is_some() && weather.station_sky) {\n                let ground = self.world.ground_height(render_eye).unwrap_or(0.0).max(0.0);\n                let mut layer = if let Some(obs) = station {\n                    let mut layer = obs.cloud_layer(ground);\n                    if self.world.main().is_some_and(|r| r.name != obs.region) {\n                        let height=layer[1]-layer[0];\n                        layer[0]=ground+400.0;layer[1]=layer[0]+height;\n                    }\n                    layer\n                } else {\n                    let cover=weather.cloud_amount.clamp(0.0,1.0);\n                    [ground+400.0,ground+495.0+cover*110.0,cover]\n                };\n                if self.settings.debug.hidden_types.clouds {layer[2]=0.0;}\n                let [sun,moon,stars]=weather.sky_lights.map(|x| x.clamp(0.0,1.0));\n                let day=env.sky.sun_dir.z>=0.0;\n                let lamp=if day {sun} else {moon};\n                let (beam,ambient)=crate::weather::sky::transmission(layer,render_eye,env.sun_dir,self.weather_wind.drift);\n                env.sun_color*=beam*lamp;\n                env.sky.object_sunlight*=beam*lamp;\n                env.sky.sunlight*=lamp*ambient;\n                env.sky.ambient*=ambient;\n                env.zenith*=ambient;env.horizon*=ambient;env.ground*=ambient;env.fog_color*=ambient;\n                env.sky.sun_moon_glow_factor*=lamp;\n                env.sky.weather_lights=[sun,moon,stars];\n                env.sky.station_cloud=Some(layer);\n                env.sky.cloud_scale=0.0;\n            }\n        }\n"
+  ],
+  [
+    "crates/aurora-viewer/src/app.rs",
+    "self.settings.twilight_effect(self.settings.volumetric_clouds),\n                self.world.main_region",
+    "self.settings.twilight_effect(self.settings.volumetric_clouds) && env.sky.station_cloud.is_none(),\n                self.world.main_region"
+  ],
+  [
+    "crates/aurora-viewer/src/app.rs",
+    "                    .and_then(|o| o.ground_depth()).map(|cm| (cm / 25.0).clamp(0.0,1.0)),",
+    "                    .and_then(|o| o.surface_now().0).map(|cm| (cm / 25.0).clamp(0.0,1.0)),\n                station_water: self.settings.weather.station_now.as_ref()\n                    .and_then(|o| o.surface_now().1).map(|mm| mm/6.0),\n                air_temp: self.settings.weather.station_now.as_ref().map_or_else(\n                    || (self.weather_now.enabled && self.weather_now.manual_temperature).then_some(self.weather_now.temperature_c),\n                    |o| o.temperature_c),"
+  ],
+  [
+    "crates/aurora-render/src/renderer.rs",
+    "    station_cloud: [f32; 4],",
+    "    station_cloud: [f32; 4],\n    weather_lights: [f32; 4],"
+  ],
+  [
+    "crates/aurora-render/src/renderer.rs",
+    "        u.station_cloud = f.sky.station_cloud.",
+    "        let [sun,moon,stars]=f.sky.weather_lights;\n        u.weather_lights=[sun,moon,stars,0.0];\n        u.station_cloud = f.sky.station_cloud."
+  ],
+  [
+    "crates/aurora-render/src/renderer.rs",
+    "        if !f.rain_look.snow_settles {",
+    "        if let Some(wet) = f.rain_look.station_water {\n            u.rain_wet[3] = wet; u.rain_wet_step[3] = wet.sqrt(); u.snow_cover[2] += 32.0;\n        }\n        if let Some(c) = f.rain_look.air_temp {\n            u.snow_cover[2] += if c<=0.0 {192.0} else {128.0};\n            u.weather_lights[3]=c;\n        }\n        if !f.rain_look.snow_settles {"
+  ],
+  [
+    "crates/aurora-render/src/renderer.rs",
+    "f.rain_look.snow_lying > 0.0 || f.rain_look.station_snow",
+    "f.rain_look.snow_lying > 0.0 || f.rain_look.station_water.is_some_and(|x| x > 0.0) || f.rain_look.station_snow"
+  ],
+  [
+    "crates/aurora-render/src/renderer.rs",
+    "        self.rain_wet\n            .advance(rain, snow, f.camera_pos.truncate(), f.rain_look.ice, f.rain_look.deep_snow, extent);",
+    "        if let Some(water) = f.rain_look.station_water {\n            self.rain_wet.level=water; self.rain_wet.soak=water.sqrt();\n        }\n        self.rain_wet.advance(rain, snow, f.camera_pos.truncate(), f.rain_look.ice, f.rain_look.deep_snow, extent, f.rain_look.air_temp);"
+  ],
+  [
+    "crates/aurora-render/src/renderer.rs",
+    "fn advance(&mut self, rain: f32, snow: f32, at: Vec2, ice: bool, deep: bool, extent: f32)",
+    "fn advance(&mut self, rain: f32, snow: f32, at: Vec2, ice: bool, deep: bool, extent: f32, air_temp: Option<f32>)"
+  ],
+  [
+    "crates/aurora-render/src/renderer.rs",
+    "let frozen = ice && rain <= 0.0 && (snow > 0.0 || self.snow > 0.05);",
+    "let frozen = air_temp.map_or(ice && rain <= 0.0 && (snow > 0.0 || self.snow > 0.05), |c| c<=0.0);"
+  ],
+  [
+    "crates/aurora-render/src/renderer.rs",
+    "self.snow *= (-dt / melt).exp();",
+    "self.snow *= (-dt * air_temp.map_or(1.0, |c| (c/10.0).clamp(0.0,4.0)) / melt).exp();"
+  ],
+  [
+    "crates/aurora-render/src/renderer.rs",
+    "            wet.advance(1.0, 0.0, Vec2::new(10.0, 20.0), false, false, 128.0);",
+    "            wet.advance(1.0, 0.0, Vec2::new(10.0, 20.0), false, false, 128.0, None);"
+  ],
+  [
+    "crates/aurora-render/src/renderer.rs",
+    "        wet.advance(1.0, 0.0, Vec2::new(10.0, 20.0), false, false, 256.0);",
+    "        wet.advance(1.0, 0.0, Vec2::new(10.0, 20.0), false, false, 256.0, None);"
+  ],
+  [
+    "crates/aurora-render/src/renderer.rs",
+    "        wet.advance(1.0, 0.0, at, false, false, 128.0);",
+    "        wet.advance(1.0, 0.0, at, false, false, 128.0, None);"
+  ],
+  [
+    "crates/aurora-render/src/renderer.rs",
+    "        wet.advance(1.0, 0.0, at + by, false, false, 128.0);",
+    "        wet.advance(1.0, 0.0, at + by, false, false, 128.0, None);"
+  ],
+  [
+    "crates/aurora-render/src/shaders/common.wgsl",
+    "    station_cloud: vec4<f32>,   // bottom and top (region m), coverage, station follows",
+    "    station_cloud: vec4<f32>,   // bottom and top (region m), coverage, station follows\n    weather_lights: vec4<f32>,  // sun, moon, stars, air temperature"
+  ],
+  [
+    "crates/aurora-render/src/shaders/env.wgsl",
+    "c = mix(c, s.rgb, s.a);",
+    "c = mix(c, s.rgb, s.a * frame.weather_lights.x);"
+  ],
+  [
+    "crates/aurora-render/src/shaders/env.wgsl",
+    "hidden = s.a;",
+    "hidden = s.a * frame.weather_lights.x;"
+  ],
+  [
+    "crates/aurora-render/src/shaders/env.wgsl",
+    "c = mix(c, m.rgb * frame.sky_misc.z, m.a * fade);",
+    "c = mix(c, m.rgb * frame.sky_misc.z, m.a * fade * frame.weather_lights.y);"
+  ],
+  [
+    "crates/aurora-render/src/shaders/env.wgsl",
+    "            hidden = 1.0;",
+    "            hidden = max(hidden,frame.weather_lights.y);"
+  ],
+  [
+    "crates/aurora-render/src/shaders/env.wgsl",
+    "    col += (sky_stars(d, col, foot) * (1.0 - hidden) + aurora_sky(d)) * cover;",
+    "    let night = select(1.0, 1.0-smoothstep(-0.20,0.025,sd.z),frame.station_cloud.w>0.5);\n    col += (sky_stars(d, col, foot) * (1.0-hidden) * night * frame.weather_lights.z + aurora_sky(d)) * cover;"
+  ],
+  [
+    "crates/aurora-render/src/shaders/env.wgsl",
+    "    return (u32(frame.snow_cover.z + 0.5) & 2u) != 0u && !snow_melting()",
+    "    let flags=u32(frame.snow_cover.z+0.5);\n    if ((flags & 128u)!=0u) {return (flags & 2u)!=0u && (flags & 64u)!=0u;}\n    return (flags & 2u) != 0u && !snow_melting()"
+  ],
+  [
+    "crates/aurora-render/src/shaders/env.wgsl",
+    "        snow_depth *= exp(-dt / select(900.0, 120.0, snow_melting()));",
+    "        let thermal=select(1.0,clamp(frame.weather_lights.w/10.0,0.0,4.0),(u32(frame.snow_cover.z+0.5)&128u)!=0u);\n        snow_depth *= exp(-dt*thermal / select(900.0, 120.0, snow_melting()));"
+  ],
+  [
+    "crates/aurora-render/src/shaders/env.wgsl",
+    "    return vec4<f32>(wet_h, amount, snow_depth, 1.0);",
+    "    if ((u32(frame.snow_cover.z+0.5)&32u)!=0u) {amount=frame.rain_wet_step.w*share;}\n    return vec4<f32>(wet_h, amount, snow_depth, 1.0);"
+  ],
+  [
+    "crates/aurora-viewer/src/ui/weather_window.rs",
+    "    summary(ui, p, w);",
+    "    egui::CollapsingHeader::new(\"Sky\").default_open(true).show(ui, |ui| {\n        let station=w.station_now.as_ref().filter(|_| w.station_follow);\n        let on=if let Some(o)=station {\n            ui.checkbox(&mut w.station_sky,\"Use station sky\");\n            ui.label(format!(\"Cloud cover from station \u00b7 {:.0}%\", o.cloud_layer(0.0)[2]*100.0));\n            w.station_sky\n        } else {\n            ui.checkbox(&mut w.manual_sky,\"Use weather sky\");\n            ui.add_enabled(w.manual_sky,egui::Slider::new(&mut w.cloud_amount,0.0..=1.0).text(\"Cloud cover\").custom_formatter(|v,_|format!(\"{:.0}%\",v*100.0)));\n            w.manual_sky && w.enabled\n        };\n        ui.add_enabled_ui(on,|ui| {\n            for (value,label) in w.sky_lights.iter_mut().zip([\"Sunlight\",\"Moonlight\",\"Stars\"]) {\n                ui.add(egui::Slider::new(value,0.0..=1.0).text(label).custom_formatter(|v,_|format!(\"{:.0}%\",v*100.0)));\n            }\n        });\n        ui.small(\"Sun and moon follow your selected Second Life environment.\");\n    });\n    egui::CollapsingHeader::new(\"Ground conditions\").default_open(true).show(ui, |ui| {\n        if let Some(o)=w.station_now.as_ref().filter(|_| w.station_follow) {\n            if let Some(c)=o.temperature_c {ui.label(format!(\"ZIP air temperature \u00b7 {:.1} \u00b0C / {:.1} \u00b0F\",c,c*1.8+32.0));}\n            else {ui.label(\"ZIP air temperature unavailable\");}\n            if let Some(mm)=o.surface_now().1 {\n                let label=if mm<0.01 {\"Dry\"} else if o.temperature_c.is_some_and(|c|c<=0.0) {\"Frozen surface water\"} else {\"Wet ground\"};\n                ui.label(format!(\"{label} \u00b7 {mm:.1} mm estimated surface water\"));\n            }\n        } else {\n            ui.checkbox(&mut w.manual_temperature,\"Use air temperature\");\n            ui.add_enabled(w.manual_temperature,egui::Slider::new(&mut w.temperature_c,-50.0..=50.0).text(\"Air temperature\").suffix(\" \u00b0C\"));\n        }\n    });\n    summary(ui, p, w);"
+  ],
+  [
+    "crates/aurora-viewer/src/ui/weather_window.rs",
+    "if let Some(cm) = obs.ground_depth() {",
+    "if let Some(cm) = obs.surface_now().0 {"
+  ],
+  [
+    "crates/aurora-viewer/src/ui/weather_window.rs",
+    "if obs.depth_measured == 1 { \"reported\" }",
+    "if obs.depth_measured == 1 && obs.ground_depth().is_some_and(|d| (d-cm).abs()<0.05) { \"reported\" }"
+  ],
+  [
+    "crates/aurora-viewer/src/ui/weather_window.rs",
+    "            ui.checkbox(&mut w.manual_sky,\"Use weather sky\");",
+    "            if ui.checkbox(&mut w.manual_sky,\"Use weather sky\").changed() && w.manual_sky { w.enabled=true; }"
+  ],
+  [
+    "crates/aurora-render/src/shaders/env.wgsl",
+    "    let lit = frame.sky_ambient.rgb * 0.82 + frame.sky_sunlight.rgb * (0.32 + 0.22 * sun);\n    let colour = max(vec3<f32>(0.012), lit * mix(1.0, 0.73, layer.z));",
+    "    let day = smoothstep(-0.15,0.18,frame.sky_sun.z);\n    let moon = (1.0-day)*smoothstep(-0.035,0.18,frame.sky_moon.z)*clamp(frame.sky_misc.z,0.0,1.0);\n    let lit = frame.sky_ambient.rgb * (0.035+0.785*day+0.12*moon)\n        + frame.sky_sunlight.rgb * (day+0.16*moon)*(0.32+0.22*sun);\n    let colour = max(vec3<f32>(0.0),lit*mix(1.0,0.73,layer.z));"
+  ],
+  [
+    "crates/aurora-render/src/shaders/env.wgsl",
+    "    // (frame.features.w: the main view's clouds are composited over the sky",
+    "    // Use the region's moon direction and scale until its texture is ready.\n    if (frame.station_cloud.w>0.5 && frame.tex_slots.z==0u && frame.sky_moon.w>0.0 && frame.sky_moon.z>0.0) {\n        let md=normalize(frame.sky_moon.xyz);\n        let mu=dot(d,md);\n        let radius=0.045*frame.sky_moon.w;\n        if (mu>0.0) {\n            let tangent=(d-md*mu)/radius;\n            let r2=dot(tangent,tangent);\n            let alpha=(1.0-smoothstep(0.90,1.0,r2))*frame.weather_lights.y;\n            let normal=tangent-md*sqrt(max(0.0,1.0-r2));\n            let face=max(dot(normal,sd),0.0)*frame.sky_misc.z;\n            c=mix(c,vec3<f32>(0.83,0.87,0.93)*face,alpha);\n            hidden=max(hidden,alpha);\n        }\n    }\n    // (frame.features.w: the main view's clouds are composited over the sky"
+  ],
+  [
+    "crates/aurora-render/src/shaders/env.wgsl",
+    "    } else if (!puddles_frozen()) {\n        // dries after; frozen, the water stays as ice\n        amount *= exp(-dt / 120.0);\n    }",
+    "    } else if ((u32(frame.snow_cover.z+0.5) & 128u)!=0u) {\n        if (frame.weather_lights.w>0.0) {amount=min(amount,frame.rain_wet_step.w*share);}\n    } else if (!puddles_frozen()) {\n        amount *= exp(-dt / 120.0);\n    }"
+  ],
+  [
+    "crates/aurora-render/src/renderer.rs",
+    "        if frozen {\n        } else if rain > self.level {",
+    "        let drying = air_temp.map(|c| 10800.0/(0.3+0.06*c.max(0.0)));\n        if frozen {\n        } else if rain > self.level {"
+  ],
+  [
+    "crates/aurora-render/src/renderer.rs",
+    "(-dt / RAIN_DRAIN_SECS).exp()",
+    "(-dt / drying.unwrap_or(RAIN_DRAIN_SECS)).exp()"
+  ],
+  [
+    "crates/aurora-render/src/renderer.rs",
+    "(-dt / RAIN_DRY_SECS).exp()",
+    "(-dt / drying.unwrap_or(RAIN_DRY_SECS)).exp()"
+  ]
+]

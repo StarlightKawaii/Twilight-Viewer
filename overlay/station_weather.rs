@@ -37,6 +37,11 @@ pub struct Observation {
     #[serde(default)] pub flake_pct: Option<i16>,
     #[serde(default)] pub depth_mm: Option<i32>,
     #[serde(default)] pub depth_measured: u8,
+    #[serde(default)] pub temperature_c: Option<f32>,
+    #[serde(default)] pub surface_time: Option<i64>,
+    #[serde(default)] pub snow_rate: Option<f32>,
+    #[serde(default)] pub water_mm: Option<f32>,
+    #[serde(default)] pub water_rate: Option<f32>,
 }
 
 pub(crate) fn station_url(text: &str) -> Option<Url> {
@@ -90,6 +95,19 @@ impl Observation {
         self.depth_mm.filter(|d| (0..=25400).contains(d)).map(|d| d as f32 / 10.0)
     }
 
+    pub fn surface_at(&self, now: i64) -> (Option<f32>, Option<f32>) {
+        let hours=self.surface_time.map_or(0.0,|t| now.saturating_sub(t).clamp(0,7200) as f32 / 3600.0);
+        let rate=self.snow_rate.unwrap_or(0.0).clamp(-200.0,100.0);
+        let snow=self.ground_depth().map(|cm| (cm+rate*hours/10.0).max(0.0));
+        let melt=self.ground_depth().map_or(0.0,|cm| (cm-snow.unwrap_or(cm)).max(0.0));
+        let water=self.water_mm.filter(|x| (0.0..=6.0).contains(x))
+            .map(|mm| (mm+self.water_rate.unwrap_or(0.0).clamp(-5.0,20.0)*hours+melt).clamp(0.0,6.0));
+        (snow,water)
+    }
+    pub fn surface_now(&self) -> (Option<f32>, Option<f32>) {
+        let now=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs() as i64;
+        self.surface_at(now)
+    }
     fn weather_path(&self, region: &str, travel: bool, xy: (u8,u8)) -> Result<String, &'static str> {
         if travel && self.portable == 1 {
             return Ok("weather/current".to_owned());
@@ -442,7 +460,7 @@ mod tests {
             size: 1,
             lightning: 1,
             cloud_cover: None,
-            cloud_ground: None, portable: 1, precip_pct: None, flake_pct: None, depth_mm: None, depth_measured: 0,
+            cloud_ground: None, portable: 1, precip_pct: None, flake_pct: None, depth_mm: None, depth_measured: 0, temperature_c: None, surface_time: None, snow_rate: None, water_mm: None, water_rate: None,
         }
     }
     #[test]
@@ -475,6 +493,15 @@ mod tests {
         assert_eq!(obs.apply(&manual).amount,0.16);
         obs.depth_mm=Some(-1); assert_eq!(obs.ground_depth(),None);
         assert!(!manual.station_travel);
+    }
+    #[test]
+    fn frozen_warm_and_drying_surface() {
+        let mut o=snow();o.surface_time=Some(1000);o.depth_mm=Some(100);o.snow_rate=Some(0.0);
+        o.water_mm=Some(2.0);o.water_rate=Some(0.0);
+        assert_eq!(o.surface_at(4600),(Some(10.0),Some(2.0)));
+        o.snow_rate=Some(-10.0);o.water_rate=Some(-0.5);
+        assert_eq!(o.surface_at(4600),(Some(9.0),Some(2.5)));
+        o.depth_mm=Some(0);assert_eq!(o.surface_at(4600),(Some(0.0),Some(1.5)));
     }
     #[test]
     fn requires_a_simulator_capability() {
