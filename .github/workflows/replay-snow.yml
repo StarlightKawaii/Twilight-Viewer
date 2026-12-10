@@ -1,4 +1,4 @@
-name: Trace night and wet surface rendering in offline Nightly 11
+name: Test early surface setup and frame changes in offline Nightly 11
 on:
   push:
     branches: [qa/nightly11-weather-36]
@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        frame: [sun, coverage, clouds, daytime, ui]
+        frame: [ssr, noaa, nopost, noshadow]
     steps:
       - name: Replay the offline scene with the packaged viewer
         env:
@@ -26,11 +26,10 @@ jobs:
           mkdir output
           export TWILIGHT_OFFLINE_TEST=1 AURORA_DEMO=1 TWILIGHT_WOODLAND=flurries AURORA_DEMO_POS=98,63 AURORA_DEMO_CLOUDS=fair AURORA_DEMO_CLOUDS_PITCH=-10 AURORA_WINDOW_SIZE=1280,800 AURORA_CAPTURE_EXIT=1 AURORA_CAPTURE_FRAMES="630,658,760,800,865,940,1010" AURORA_CAPTURE="$PWD/output/flurries-$FRAME.png" AURORA_DEMO_UI_FEATURE=off
           case "$FRAME" in
-            sun) export AURORA_DEMO_SUN='60,40';;
-            coverage) export AURORA_RAIN_DEBUG=snow;;
-            clouds) export AURORA_DEMO_CLOUDS_PITCH=3;;
-            daytime) export TWILIGHT_WOODLAND=snow;;
-            ui) unset AURORA_DEMO_UI_FEATURE;;
+            ssr) export AURORA_SSR=1;;
+            noaa) export AURORA_AA=none AURORA_SSR=1 AURORA_SHADOWS=0;;
+            nopost) export AURORA_HDR=0 AURORA_AA=none;;
+            noshadow) export AURORA_SHADOWS=0;;
           esac
           export HOME=$(mktemp -d)
           "installed/Twilight Viewer.app/Contents/MacOS/twilight-viewer" >"output/log-$FRAME.txt" 2>&1
