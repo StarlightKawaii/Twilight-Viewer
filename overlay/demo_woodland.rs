@@ -6,7 +6,7 @@ pub fn mode() -> Option<&'static str> {
     static VALUE: OnceLock<Option<String>> = OnceLock::new();
     VALUE.get_or_init(|| {
         std::env::var_os("AURORA_DEMO")?;
-        std::env::var("TWILIGHT_WOODLAND").ok().filter(|s|matches!(s.as_str(),"observer"|"snow"|"rain"|"setup"|"manual"|"city"|"night"))
+        std::env::var("TWILIGHT_WOODLAND").ok().filter(|s|matches!(s.as_str(),"observer"|"snow"|"rain"|"setup"|"manual"|"city"|"night"|"flurries"))
     }).as_deref()
 }
 
@@ -49,6 +49,12 @@ pub fn objects() -> Vec<ObjectUpdate> {
                 }
             }
         }
+    }
+    if mode()==Some("flurries") {
+        // Raised, opaque dark patio on the right and open terrain on the left.
+        add(Vec3::new(103.0,61.4,height(103.0,61.4)+0.40),Quat::IDENTITY,
+            Vec3::new(7.0,3.2,0.50),shape(LL_PCODE_PATH_LINE,LL_PCODE_PROFILE_SQUARE,100,0,0),
+            [0.08,0.08,0.10,1.0]);
     }
     forest
 }

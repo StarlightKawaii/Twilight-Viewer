@@ -15,9 +15,85 @@ pub enum Mode { Zip, Manual, Legacy }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Clock { SecondLife, #[default] Zip }
 
+/// ZIP overrides are saved apart from the manual sliders.
+#[derive(Clone,Copy,Debug,PartialEq,Serialize,Deserialize)]
+#[serde(default)]
+pub struct ZipEffects {
+    pub enabled:bool, pub quality:Option<super::WeatherQuality>,
+    pub sky:bool, pub clouds:bool, pub shade:bool, pub atmosphere:bool,
+    pub sun:bool, pub moon:bool, pub stars:bool,
+    pub rain:bool, pub snow:bool, pub wind:bool, pub thunder:bool,
+    pub cover:bool, pub puddles:bool, pub tracks:bool, pub avatars:bool,
+}
+impl Default for ZipEffects {
+    fn default()->Self {
+        Self {enabled:true,quality:None,sky:true,clouds:true,shade:true,atmosphere:true,sun:true,moon:true,stars:true,
+              rain:true,snow:true,wind:true,thunder:true,cover:true,puddles:true,tracks:true,avatars:true}
+    }
+}
+impl ZipEffects {
+    pub fn level(&self, fallback:super::WeatherQuality)->Option<super::WeatherQuality> {
+        self.enabled.then_some(self.quality.unwrap_or(fallback))
+    }
+    fn apply(self, mut w:WeatherSettings)->WeatherSettings {
+        if !self.enabled {w=w.quiet();}
+        w.quality=self.quality.unwrap_or(w.quality);
+        w.aurora=false;
+        if !(if w.precipitation==Precipitation::Snow {self.snow} else {self.rain}) {
+            w.precipitation_on=false; w.amount=0.0;
+        }
+        w.thunder &= self.thunder && self.rain && w.precipitation_on;
+        if !self.wind {w.wind_on=false;w.wind_min=0.0;w.wind_max=0.0;}
+        w.manual_sky=self.enabled && self.sky;
+        if !self.clouds {w.cloud_amount=0.0;}
+        w.sky_lights=[self.sun,self.moon,self.stars].map(|on|if on {1.0}else{0.0});
+        w.snow_settles=self.enabled && self.cover;
+        w.snow_footprints=w.snow_settles && self.tracks;
+        w.snow_on_avatars=self.enabled && self.avatars && self.snow;
+        w.puddles=self.enabled && self.puddles;
+        w.ice=w.puddles;
+        w.snow_deep=false;
+        w
+    }
+}
+
 impl WeatherSettings {
     pub fn mode(&self) -> Mode {
         self.personal_mode.unwrap_or(if self.enabled || self.touched { Mode::Manual } else { Mode::Legacy })
+    }
+    /// Start an unconfigured profile in Twilight's own partly cloudy sky.
+    /// Deliberate choices (including Legacy and disabled Manual) always win.
+    pub fn start_twilight(&mut self) {
+        if self.personal_mode.is_none() && !self.enabled && !self.manual_sky {
+            self.personal_mode=Some(Mode::Manual);
+            self.enabled=true;
+            self.manual_sky=true;
+            self.cloud_amount=0.36;
+            self.precipitation_on=false;
+            self.wind_on=false;
+            self.thunder=false;
+            self.aurora=false;
+            self.sky_lights=[1.0;3];
+        }
+    }
+    pub fn twilight_sky(&self) -> bool {
+        match self.mode() {
+            Mode::Zip => self.zip_effects.enabled && self.zip_effects.sky,
+            Mode::Manual => self.enabled && self.manual_sky,
+            Mode::Legacy => false,
+        }
+    }
+    pub fn place_for_sky(&self, weather:&Personal) -> Option<(f64,f64)> {
+        if !self.twilight_sky() || self.mode()!=Mode::Zip || self.zip_clock!=Clock::Zip {return None;}
+        weather.location()
+            .or_else(|| self.weather_city.as_ref().map(|city| (city.lat,city.lon)))
+            .or_else(|| self.last_zip_sky.map(|(lat,lon,_)| (lat,lon)))
+            .filter(|(lat,lon)|(-90.0..=90.0).contains(lat) && (-180.0..=180.0).contains(lon))
+    }
+    pub fn waiting_for_report(&self) -> Self {
+        let mut w=self.quiet();
+        w.cloud_amount=self.last_zip_sky.map_or(0.36,|(_,_,cloud)|cloud.clamp(0.0,1.0));
+        self.zip_effects.apply(w)
     }
     pub fn quiet(&self) -> Self {
         let mut w = self.clone();
@@ -27,7 +103,123 @@ impl WeatherSettings {
     }
 }
 
+/// Compose a fresh local sky. The shared environment contributes only
+/// celestial directions when the user specifically wants its clock.
+pub fn twilight_frame(
+    now: DateTime<Utc>, place: Option<(f64,f64)>, clock: Option<&crate::world::eep::SkyFrame>
+) -> crate::world::eep::SkyFrame {
+    use crate::world::eep::{SkyFrame,cycle_position,DEFAULT_DAY_LENGTH,DEFAULT_DAY_OFFSET};
+    use glam::{Quat,Vec3};
+    let (sun,moon)=if let Some((lat,lon))=place {
+        (solar(now,lat,lon),lunar(now,lat,lon))
+    } else if let Some(sky)=clock {
+        (sky.sun_direction(),sky.moon_direction())
+    } else {
+        // Twilight's own cycle while no place is chosen. No location lookup.
+        let t=cycle_position(now.timestamp_millis() as f64/1000.0,DEFAULT_DAY_LENGTH,DEFAULT_DAY_OFFSET);
+        let phase=std::f32::consts::TAU*(t-0.25);
+        let d=Vec3::new(phase.cos(),0.24,phase.sin()).normalize();
+        (d,-d)
+    };
+    let day=((sun.z+0.13)/0.40).clamp(0.0,1.0);
+    let day=day*day*(3.0-2.0*day);
+    let dusk=(1.0-(sun.z.abs()/0.23).min(1.0)).powi(2);
+    let ambient=Vec3::new(0.145,0.165,0.225).lerp(Vec3::new(0.38,0.405,0.46),day);
+    let beam=Vec3::new(0.48,0.58,0.78).lerp(Vec3::new(0.97,0.935,0.87),day);
+    SkyFrame {
+        sun_rotation:Quat::from_rotation_arc(Vec3::X,sun),
+        moon_rotation:Quat::from_rotation_arc(Vec3::X,moon),
+        ambient:ambient.lerp(Vec3::new(0.36,0.25,0.35),dusk),
+        sunlight:beam.lerp(Vec3::new(1.0,0.60,0.39),dusk),
+        blue_horizon:Vec3::new(0.435,0.515,0.695).lerp(Vec3::new(0.74,0.405,0.54),dusk),
+        blue_density:Vec3::new(0.235,0.42,0.775),
+        haze_density:0.56, haze_horizon:0.17,
+        // Twilight's weather volume supplies clouds and their shadow once.
+        cloud_scale:0.0, cloud_shadow:0.0, cloud_scroll_rate:glam::Vec2::ZERO,
+        moon_brightness:0.65, star_brightness:250.0,
+        ..SkyFrame::default()
+    }
+}
+
+/// A visual estimate from the report. A positive season is local summer.
+/// The annual tint is small in the tropics, and reverses south of the equator.
+fn season(now:DateTime<Utc>,latitude:f64)->f32 {
+    let year=if now.with_ordinal(366).is_some(){366.0}else{365.0};
+    let phase=std::f64::consts::TAU*(now.ordinal() as f64-172.0)/year;
+    (latitude.to_radians().sin()*phase.cos()) as f32
+}
+pub fn atmosphere(sky:&mut crate::world::eep::SkyFrame,now:DateTime<Utc>,lat:f64,
+                  report:Option<&Report>,cloud:f32) {
+    use glam::Vec3;
+    let summer=season(now,lat);
+    let daylight=((sky.sun_direction().z+0.11)/0.45).clamp(0.0,1.0);
+    let (damp,precip,fog)=report.map_or((0.25,0.0,0.0),|r| {
+        (((r.humidity-55.0)/45.0).clamp(0.0,1.0),r.rain.max(r.snow),r.fog)
+    });
+    let mist=(damp*0.27+precip*0.49+cloud*0.18).max(fog).clamp(0.0,1.0);
+    let tint=Vec3::new(1.0+0.055*summer,1.0,1.0-0.07*summer);
+    sky.haze_density=0.36+mist*0.72+fog*0.42;
+    sky.haze_horizon=0.10+mist*0.36;
+    sky.distance_multiplier=0.72+mist*0.65+fog*1.3;
+    sky.blue_horizon=(sky.blue_horizon*tint).lerp(Vec3::new(0.61,0.65,0.73),mist*0.72);
+    sky.blue_density=sky.blue_density.lerp(Vec3::new(0.42,0.49,0.60),mist*0.68);
+    sky.sunlight*=tint*(1.0+daylight*summer*0.085)*(1.0-mist*0.16);
+    sky.ambient*=tint*(1.0+daylight*summer*0.06)*(1.0-mist*0.10);
+}
+
 pub const COUNTRIES:&[(&str,&str)]=&[("US","United States"),("AU","Australia"),("AT","Austria"),("BR","Brazil"),("CA","Canada"),("FR","France"),("DE","Germany"),("IN","India"),("JP","Japan"),("MX","Mexico"),("NL","Netherlands"),("ES","Spain"),("CH","Switzerland"),("GB","United Kingdom")];
+
+/// Editing the search field never edits the applied location.
+#[derive(Clone)]
+pub struct PlaceDraft {
+    pub query:String, pub country:String, pub picked:Option<City>, pub matches:Vec<City>,
+}
+impl PlaceDraft {
+    pub fn new(w:&WeatherSettings)->Self {
+        let query=w.weather_city.as_ref().map_or_else(||w.zip_code.clone(),|c|c.label.clone());
+        let country=if COUNTRIES.iter().any(|(c,_)| *c==w.zip_country.as_str()) {w.zip_country.clone()} else {"US".to_owned()};
+        Self {query,country,picked:w.weather_city.clone(),matches:Vec::new()}
+    }
+    pub fn search(&mut self) {
+        self.picked=None;
+        self.matches=if self.query.trim().starts_with(|c:char|c.is_ascii_digit()) {vec![]} else {super::cities::search(&self.query)};
+    }
+    pub fn pick(&mut self,city:City) {
+        self.query=city.label.clone();
+        if COUNTRIES.iter().any(|(c,_)|*c==city.country.as_str()) {self.country=city.country.clone();}
+        self.picked=Some(city);
+        self.matches.clear();
+    }
+    fn city(&self)->Option<&City> {
+        self.picked.as_ref().or_else(|| {
+            let q=self.query.trim();
+            self.matches.iter().find(|c|c.label.eq_ignore_ascii_case(q)).or_else(|| {
+                if self.matches.len()!=1 {return None;}
+                let c=&self.matches[0];
+                let name=c.label.split(',').next().unwrap_or("").trim();
+                let first=q.split(',').next().unwrap_or("").trim();
+                (first.eq_ignore_ascii_case(name) || q.to_lowercase().starts_with(&(name.to_lowercase()+" "))).then_some(c)
+            })
+        })
+    }
+    fn postal(&self)->bool {
+        self.query.bytes().any(|b|b.is_ascii_digit()) && postal_code(&self.country,&self.query).is_some()
+    }
+    pub fn ready(&self)->bool {self.city().is_some() || self.postal()}
+    pub fn apply(&mut self,w:&mut WeatherSettings)->bool {
+        if !self.ready(){return false;}
+        let city=self.city().cloned();
+        let country=city.as_ref().map_or_else(||self.country.clone(),|c|c.country.clone());
+        let code=if city.is_some(){String::new()}else{self.query.trim().to_ascii_uppercase()};
+        let changed=w.weather_city!=city || w.zip_country!=country || w.zip_code!=code;
+        if changed {
+            w.weather_city=city; w.zip_country=country; w.zip_code=code;
+            w.last_zip_sky=None; w.zip_status.clear(); w.local_zone.clear();
+        }
+        *self=Self::new(w);
+        changed
+    }
+}
 
 pub fn postal_code(country:&str, raw:&str)->Option<String> {
     if !COUNTRIES.iter().any(|(c,_)|*c==country) {return None}
@@ -49,7 +241,7 @@ pub fn valid_zip(zip: &str) -> bool { zip.len() == 5 && zip.bytes().all(|b| b.is
 struct Place { lat: f64, lon: f64, grid: String, zone:String, near_zone:bool, observation: Option<String>, global:bool, forecast:Option<(i64,Arc<Value>)> }
 #[derive(Clone, Debug)]
 pub struct Report {
-    place: Place, pub cover: f32, temp: f32, humidity: f32, speed: f32, gust: f32,
+    place: Place, pub cover: f32, fog:f32, temp: f32, humidity: f32, speed: f32, gust: f32,
     direction: f32, rain: f32, snow: f32, storm: bool, stamp: i64, until: i64, observed_at: Option<i64>, initial_ground: (f32,f32),
 }
 
@@ -105,7 +297,7 @@ impl Report {
             })
         };
         let speed = wind("windSpeed").ok_or_else(missing)?;
-        Ok(Self {place, cover:(clouds/100.0).clamp(0.0,1.0), temp, humidity:number(grid,"relativeHumidity",now).unwrap_or(70.0).clamp(0.0,100.0), speed, gust:wind("windGust").unwrap_or(speed).max(speed), direction:number(grid,"windDirection",now).unwrap_or(0.0), rain,snow,storm,stamp:now,until,observed_at:None,initial_ground:(0.0,0.0)})
+        Ok(Self {place, fog:number(grid,"visibility",now).map_or(0.0,|m|(1.0-m/10000.0).clamp(0.0,1.0)), cover:(clouds/100.0).clamp(0.0,1.0), temp, humidity:number(grid,"relativeHumidity",now).unwrap_or(70.0).clamp(0.0,100.0), speed, gust:wind("windGust").unwrap_or(speed).max(speed), direction:number(grid,"windDirection",now).unwrap_or(0.0), rain,snow,storm,stamp:now,until,observed_at:None,initial_ground:(0.0,0.0)})
     }
     fn observation(&mut self, data:&Value, now:i64) {
         let Some(at)=data["timestamp"].as_str().and_then(|s|DateTime::parse_from_rfc3339(s).ok()).map(|d|d.timestamp()) else {return};
@@ -113,6 +305,7 @@ impl Report {
         let value=|key:&str, unit:&str| (data[key]["unitCode"].as_str()==Some(unit)
             && !matches!(data[key]["qualityControl"].as_str(),Some("X"|"Q"|"B"))).then(|| data[key]["value"].as_f64().map(|x|x as f32)).flatten();
         let mut usable=false;
+        if let Some(m)=value("visibility","wmoUnit:m"){self.fog=(1.0-m/10000.0).clamp(0.0,1.0);}
         if let Some(t)=value("temperature","wmoUnit:degC"){self.temp=t; usable=true;}
         if let Some(h)=value("relativeHumidity","wmoUnit:percent"){self.humidity=h.clamp(0.0,100.0);usable=true;}
         if let Some(w)=value("windSpeed","wmoUnit:km_h-1"){self.speed=(w/3.6).max(0.0);self.gust=value("windGust","wmoUnit:km_h-1").map_or(self.speed,|g|(g/3.6).max(self.speed));usable=true;}
@@ -150,7 +343,7 @@ impl Report {
         w.wind_max=(self.gust/25.0).clamp(w.wind_min,1.0); w.wind_from=self.direction;
         w.thunder=self.storm; w.manual_temperature=true; w.temperature_c=self.temp;
         w.manual_sky=true; w.cloud_amount=self.cover; w.sky_lights=[1.0;3];
-        w
+        if manual.mode()==Mode::Zip {manual.zip_effects.apply(w)} else {w}
     }
     fn summary(&self) -> String {
         let kind=if self.snow>0.0 {"Snow"} else if self.storm {"Thunderstorms"} else if self.rain>0.0 {"Rain"} else {"No precipitation"};
@@ -233,7 +426,7 @@ fn international(place:Place, root:&Value, now:i64)->Result<Report,String> {
         (wet/7.0).max(if symbol.contains("heavy"){0.8}else if symbol.contains("light"){0.22}else{0.4}).min(1.0)
     }else{0.0};
     let speed=value("wind_speed").ok_or("Missing international wind report")?;
-    Ok(Report {place,cover:(value("cloud_area_fraction").ok_or("Missing international cloud report")?/100.0).clamp(0.0,1.0),
+    Ok(Report {place,fog:(value("fog_area_fraction").unwrap_or(if symbol.contains("fog"){85.0}else{0.0})/100.0).clamp(0.0,1.0),cover:(value("cloud_area_fraction").ok_or("Missing international cloud report")?/100.0).clamp(0.0,1.0),
         temp,humidity:value("relative_humidity").unwrap_or(70.0),speed,gust:value("wind_speed_of_gust").unwrap_or(speed).max(speed),direction:value("wind_from_direction").unwrap_or(0.0),
         rain:if snowing{0.0}else{amount},snow:if snowing{amount}else{0.0},storm:symbol.contains("thunder"),stamp:now,until:stamp+3600,observed_at:None,initial_ground:(0.0,0.0)})
 }
@@ -329,18 +522,43 @@ impl Personal {
         }
         self.advance(now);
     }
+    pub fn last_tick_paused(&mut self) {
+        self.last_tick=Some(Instant::now());
+    }
     pub fn advance(&mut self, now:Instant) {
+        // Accumulate enough elapsed time for a light fall to increment
+        // even a deep f32 snow pack at high frame rates.
+        if self.last_tick.is_some_and(|t| now.saturating_duration_since(t) < Duration::from_millis(250)) {return}
         let hours=self.last_tick.replace(now).map_or(0.0,|t|now.saturating_duration_since(t).as_secs_f32().min(900.0)/3600.0);
         if let Some(r)=&self.report {
             r.ground(&mut self.snow_mm,&mut self.water_mm,hours);
         }
     }
-    pub fn demo(&mut self, scenario:&str) {
-        if self.report.is_some(){return}
+    pub fn demo(&mut self, scenario:&str, frame:u64) {
+        if self.report.is_some() && scenario!="flurries" {return}
         let snow=scenario!="rain" && scenario!="night";
         let clear=scenario=="night";
-        let r=Report {place:Place {lat:44.66,lon:-111.1,grid:String::new(),zone:"America/Denver".into(),near_zone:false,observation:None,global:false,forecast:None},cover:if clear {0.06} else if snow {0.86} else {0.72},temp:if snow {-4.0} else {8.0},humidity:84.0,speed:4.6,gust:7.5,direction:248.0,rain:if snow || clear {0.0}else{0.65},snow:if snow {0.78}else{0.0},storm:false,stamp:Utc::now().timestamp(),until:i64::MAX,observed_at:None,initial_ground:(0.0,0.0)};
-        self.status=format!("Offline sample · {}",r.summary());self.snow_mm=if snow {175.0}else{0.0};self.water_mm=if snow || clear {0.0}else{3.5};self.report=Some(r);
+        let mut r=Report {fog:0.0,place:Place {lat:44.66,lon:-111.1,grid:String::new(),zone:"America/Denver".into(),near_zone:false,observation:None,global:false,forecast:None},cover:if clear {0.06} else if snow {0.86} else {0.72},temp:if snow {-4.0} else {8.0},humidity:84.0,speed:4.6,gust:7.5,direction:248.0,rain:if snow || clear {0.0}else{0.65},snow:if snow {0.78}else{0.0},storm:false,stamp:Utc::now().timestamp(),until:i64::MAX,observed_at:None,initial_ground:(0.0,0.0)};
+        self.snow_mm=if snow {175.0}else{0.0};
+        self.water_mm=if snow || clear {0.0}else{3.5};
+        if scenario=="flurries" {
+            // Offline replay, independent of frame rate or repeated draws.
+            r.place.lat=63.88; r.place.lon=-160.79; r.place.zone="America/Anchorage".into();
+            r.cover=1.0; r.temp=-13.9; r.speed=2.24; r.gust=2.24; r.snow=0.25;
+            self.snow_mm=0.0;
+            let falling=frame.saturating_sub(650).min(120) as f32 * 7.5;
+            r.ground(&mut self.snow_mm, &mut self.water_mm, falling / 3600.0);
+            if !(650..770).contains(&frame) {r.snow=0.0;}
+            if frame>=770 {
+                r.ground(&mut self.snow_mm, &mut self.water_mm, (frame-770).min(110) as f32 / 55.0);
+            }
+            if frame>=880 {
+                r.temp=5.0;
+                r.ground(&mut self.snow_mm, &mut self.water_mm, (frame-880) as f32 / 240.0);
+            }
+        }
+        self.status=format!("Offline sample · {}",r.summary());
+        self.report=Some(r);
     }
 }
 
@@ -363,6 +581,25 @@ pub fn check_offline() -> anyhow::Result<()> {
     let obs=json!({"timestamp":"2026-06-21T11:55:00Z","temperature":{"unitCode":"wmoUnit:degC","value":-1.5},"presentWeather":[{"weather":"snow","intensity":"light"}],"cloudLayers":[{"amount":"OVC"}]});
     observed.observation(&obs,t+7200);ensure!(observed.observed_at.is_none());
     observed.observation(&obs,t);ensure!(observed.observed_at.is_some() && observed.cover==1.0 && observed.snow>0.0 && observed.rain==0.0 && observed.temp<0.0);
+    // A light NWS snow report, then two cold hours without new snow.
+    let mut flurries=observed.clone();
+    flurries.temp=-13.9; flurries.speed=2.24;
+    let (mut dust,mut water)=(0.0,0.0);
+    flurries.ground(&mut dust,&mut water,1.0/60.0);
+    ensure!((dust-0.05).abs()<0.00001 && water==0.0);
+    flurries.ground(&mut dust,&mut water,14.0/60.0);
+    ensure!((dust-0.75).abs()<0.00001 && water==0.0);
+    flurries.snow=0.0;
+    let held=dust;
+    flurries.ground(&mut dust,&mut water,2.0);
+    ensure!(dust==held && water==0.0);
+    flurries.temp=0.0;
+    flurries.ground(&mut dust,&mut water,1.0);
+    ensure!(dust==held && water==0.0);
+    flurries.temp=5.0;
+    flurries.ground(&mut dust,&mut water,0.125);
+    ensure!(dust < 0.00001 && water>0.0);
+    println!("Light snow at 7 F: 0.05 mm after 1 minute, {held:.2} mm after 15 minutes. Cold hold and thaw passed.");
     let mut settings=WeatherSettings::default();
     ensure!(settings.mode()==Mode::Legacy);
     settings.personal_mode=Some(Mode::Manual);
@@ -397,6 +634,59 @@ pub fn check_offline() -> anyhow::Result<()> {
     let international=international(place,&data,t).map_err(anyhow::Error::msg)?;
     ensure!(international.snow>0.0 && international.cover>0.95 && international.direction==245.0);
     ensure!(!settings.quiet().enabled && settings.quiet().fall()==0.0);
+    // Replay the same place against radically different parcel skies.
+    let at=stamp("2026-12-10T05:25:00Z");
+    let mut a=crate::world::eep::SkyFrame::with_sun(glam::Vec3::Z);
+    let mut b=crate::world::eep::SkyFrame::with_sun(glam::Vec3::NEG_Z);
+    a.gamma=3.0; a.ambient=glam::Vec3::X;
+    b.gamma=0.4; b.haze_density=4.0; b.ambient=glam::Vec3::Y;
+    let mut defaults=WeatherSettings::default();
+    defaults.start_twilight();
+    ensure!(defaults.twilight_sky() && defaults.mode()==Mode::Manual && defaults.in_effect().fall()==0.0);
+    let mut zip=WeatherSettings::default();
+    zip.personal_mode=Some(Mode::Zip);
+    let mut draft=PlaceDraft::new(&zip);
+    draft.query="99684".into();draft.search();
+    ensure!(draft.ready() && zip.zip_code.is_empty() && draft.apply(&mut zip));
+    zip.last_zip_sky=Some((63.88,-160.79,1.0));
+    let idle=Personal::default();
+    let place=zip.place_for_sky(&idle);
+    ensure!(place.is_some() && zip.waiting_for_report().cloud_amount==1.0);
+    let sky_a=twilight_frame(at,place,Some(&a));
+    let sky_b=twilight_frame(at,place,Some(&b));
+    ensure!(sky_a.sun_direction().z<0.0 && sky_a.sun_rotation==sky_b.sun_rotation);
+    ensure!(sky_a.moon_rotation==sky_b.moon_rotation && sky_a.ambient==sky_b.ambient
+            && sky_a.gamma==sky_b.gamma && sky_a.haze_density==sky_b.haze_density);
+    let mut overcast=sky_a;
+    atmosphere(&mut overcast,at,63.88,Some(&observed),1.0);
+    ensure!(overcast.haze_density!=sky_a.haze_density && overcast.ambient!=sky_a.ambient);
+    ensure!(season(at,63.88)<0.0 && season(at,-63.88)>0.0 && season(stamp("2026-06-21T12:00:00Z"),63.88)>0.0);
+    zip.zip_clock=Clock::SecondLife;
+    ensure!(zip.place_for_sky(&idle).is_none() && twilight_frame(at,None,Some(&a)).sun_direction().z>0.99);
+    zip.zip_clock=Clock::Zip;
+    zip.zip_effects.sky=false;
+    ensure!(!zip.twilight_sky() && zip.place_for_sky(&idle).is_none() && observed.draw(&zip).fall()>0.0);
+    zip.zip_effects.sky=true;
+    zip.zip_effects.snow=false;zip.zip_effects.wind=false;zip.zip_effects.clouds=false;
+    zip.zip_effects.cover=false;zip.zip_effects.stars=false;
+    zip.zip_effects.quality=Some(super::WeatherQuality::Low);
+    let selected=observed.draw(&zip);
+    ensure!(selected.fall()==0.0 && selected.wind_range()==(0.0,0.0) && !selected.snow_settles);
+    ensure!(selected.sky_lights==[1.0,1.0,0.0] && selected.cloud_amount==0.0 && selected.quality==super::WeatherQuality::Low);
+    let mut restored:WeatherSettings=serde_json::from_str(&serde_json::to_string(&zip)?)?;
+    restored.start_twilight();
+    ensure!(restored.zip_effects==zip.zip_effects && restored.place_for_sky(&idle)==place && restored.zip_code=="99684");
+    restored.zip_effects.enabled=false;
+    ensure!(!restored.twilight_sky() && observed.draw(&restored).fall()==0.0);
+    let mut edit=PlaceDraft::new(&restored);
+    edit.query="Lyon, France".into();edit.search();
+    let city=edit.matches.iter().find(|c|c.country=="FR").unwrap().clone();
+    edit.pick(city);
+    ensure!(restored.zip_code=="99684" && restored.weather_city.is_none());
+    ensure!(edit.apply(&mut restored) && restored.zip_code.is_empty() && restored.last_zip_sky.is_none());
+    restored.personal_mode=Some(Mode::Legacy);restored.start_twilight();
+    ensure!(!restored.twilight_sky() && restored.mode()==Mode::Legacy);
+    println!("Twilight sky: parcel isolation, seasonal lighting, shared clock, city/ZIP Apply and saved switches passed");
     println!("Nightly 11 personal weather checks passed");
     Ok(())
 }

@@ -3,7 +3,7 @@ import struct
 import zlib
 
 
-def check_scene(path, region=(0.34, 0.12, 0.76, 0.70), require_colour=True):
+def samples(path, region):
     data = path.read_bytes()
     if data[:8] != b'\x89PNG\r\n\x1a\n':
         raise ValueError('Invalid PNG')
@@ -25,7 +25,7 @@ def check_scene(path, region=(0.34, 0.12, 0.76, 0.70), require_colour=True):
     raw = zlib.decompress(compressed)
     stride = width * channels
     previous = bytearray(stride)
-    offset, count, bright, colourful = 0, 0, 0, 0
+    offset = 0
     for y in range(height):
         kind = raw[offset]; offset += 1
         row = bytearray(raw[offset:offset+stride]); offset += stride
@@ -47,10 +47,31 @@ def check_scene(path, region=(0.34, 0.12, 0.76, 0.70), require_colour=True):
         if height*region[1] < y < height*region[3] and y % 5 == 0:
             for x in range(int(width*region[0]), int(width*region[2]), 5):
                 rgb = row[x*channels:x*channels+3]
-                count += 1
-                bright += max(rgb) > 35
-                colourful += max(rgb)-min(rgb) > 20 and max(rgb) > 45
+                yield x / width, rgb
         previous = row
+
+
+def check_scene(path, region=(0.34, 0.12, 0.76, 0.70), require_colour=True):
+    count, bright, colourful = 0, 0, 0
+    for _, rgb in samples(path, region):
+        count += 1
+        bright += max(rgb) > 35
+        colourful += max(rgb)-min(rgb) > 20 and max(rgb) > 45
     if not count or bright/count < 0.15 or (require_colour and colourful/count < 0.015):
         raise ValueError('Central world image is black or missing colour')
     return {'sampled': count, 'bright_fraction': bright/count, 'colour_fraction': colourful/count}
+
+
+def check_flurries(paths):
+    """Sample exposed ground on either side of the split between land and patio."""
+    rows = []
+    for path in paths:
+        halves = [[], []]
+        for x, rgb in samples(path, (0.18, 0.65, 0.82, 0.92)):
+            halves[int(x >= 0.5)].append(sum(rgb)/3)
+        rows.append([sum(h)/len(h) for h in halves])
+        print(path.name, 'mean terrain / patio (0–255)', *(round(n, 3) for n in rows[-1]), flush=True)
+    for name, values in zip(('terrain', 'patio'), zip(*rows)):
+        bare, minute, falling, stopped, held, thawed = values
+        if min(stopped, held) <= bare + 0.3 or held <= thawed + 0.3:
+            raise ValueError(f'Cold flurry cover did not persist and thaw on {name}: {values}')

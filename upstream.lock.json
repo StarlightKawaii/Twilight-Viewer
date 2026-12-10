@@ -6,5 +6,5 @@
   "twilight_version": "0.1.5-nightly.11",
   "macos_minimum": "13.0",
   "target": "aarch64-apple-darwin",
-  "twilight_build": 35
+  "twilight_build": 36
 }
