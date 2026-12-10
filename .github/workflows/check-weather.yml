@@ -29,6 +29,23 @@ jobs:
           mkdir -p upstream
           tar -xzf "$archive" -C upstream --strip-components=2 Twilight-Viewer/upstream
           python3 .github/prepare-nightly11.py
+          # Adapt the older chat/map test calls to the current UI signatures.
+          # This is the QA checkout only. No production functions are changed.
+          python3 - <<'PY'
+          from pathlib import Path
+          root=Path('upstream/crates/aurora-viewer/src/ui')
+          for name,lines in [('console',[691,896]),('chat_lines_tests',[55,157,216]),('volume_tests',[68])]:
+              p=root/'chat'/(name+'.rs')
+              code=p.read_text().splitlines(True)
+              for i in lines:
+                  assert code[i-1].strip()=='true,', (name,i,code[i-1])
+                  code[i-1]=code[i-1].replace('true,','true, false,')
+              p.write_text(''.join(code))
+          p=root/'worldmap/mod.rs'
+          text=p.read_text()
+          assert text.count('b.map.focus(&mut b.world, &cam)')==5
+          p.write_text(text.replace('b.map.focus(&mut b.world, &cam)', 'b.map.focus(&egui::Context::default(), &mut b.world, &cam)'))
+          PY
           sudo apt-get update
           sudo apt-get install -y libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev
           echo '
