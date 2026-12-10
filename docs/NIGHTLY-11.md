@@ -1,15 +1,14 @@
 # Twilight Viewer Nightly 11
 
-Open Twilight Weather and choose how you want to see the world.
+Open **Twilight Weather** and choose **ZIP Weather**, **Manual** or **Legacy Environment**.
 
-- **ZIP Weather** follows your chosen US ZIP across regions. Enter five digits and press **Apply ZIP**. Pick **ZIP sunrise and sunset** for the sun’s path at that ZIP, or **SL time** for the Second Life environment’s daylight.
-- Recent National Weather Service observations and the local forecast drive rain, snow, wind and cloud shading. Snow builds up and melts as the air warms. Rain and meltwater feed puddles. Warm, breezy, dry weather helps them dry.
-- **Manual** gives you the viewer’s weather controls. **Legacy Environment** uses the parcel or region environment.
-- Personal weather runs in your viewer. It creates no in-world weather objects and sends no region or parcel environment updates. The separate in-world station still provides public weather.
-- Login and About show **Nightly 11**. The downloadable apps use version **0.1.5-nightly.11**, build **35**.
+- **Find a place.** Start typing a city. Pick the match with the right state, province or region and country. You can also choose a country and apply a postal code. The viewer remembers your choice across teleports. No HUD, in-world station or chat link is needed.
+- **Location time** places the sun, moon and real star catalogue for the current time and coordinates. The panel shows the local clock, including daylight saving time where observed. **Second Life time** follows the parcel or region’s day while your chosen place still supplies the weather.
+- **Weather and ground.** US weather uses recent National Weather Service observations and forecasts. International forecasts come from MET Norway. Reports control rain, snow, wind and cloud shading. Snow can melt into puddles, and warm, breezy, dry air helps them dry.
+- **Manual** gives you the weather controls. **Legacy Environment** uses the normal Second Life environment. All three modes work inside the viewer. Nightly 11 removes the former in-world weather station connection and pairing link.
+- **Your view.** Personal weather draws on your screen. It creates no in-world objects and sends no parcel or region environment changes. The woodland screenshots compare separate runs of the same offline demo, using a sample weather report.
+- **Version.** Login and About show **Nightly 11**. Both app packages use **0.1.5-nightly.11**, build **35**.
 
-ZIP lookup uses Zippopotam.us and the US National Weather Service. A forecast fills in missing or stale observations. Each service receives the ordinary connection information needed to answer your request. The weather panel shows when a report is unavailable.
+City suggestions are searched on your device. City and administrative names derive from the [GeoNames Gazetteer](https://www.geonames.org/), used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). City and postal coverage vary by country. Some postal lookups identify a postal district. International weather is adapted from [MET Norway Locationforecast](https://api.met.no/weatherapi/locationforecast/2.0/documentation) under CC BY 4.0.
 
-The woodland images are screenshots of the offline viewer demo. The sample forecast makes the scenes repeatable. The observer uses the shared demo sky.
-
-[Third-Party Viewer Policy, section 2(k)](https://secondlife.com/corporate/third-party-viewers)
+[Linden Lab Third-Party Viewer Policy, section 2(k)](https://secondlife.com/corporate/third-party-viewers)

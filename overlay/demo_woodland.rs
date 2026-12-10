@@ -6,7 +6,7 @@ pub fn mode() -> Option<&'static str> {
     static VALUE: OnceLock<Option<String>> = OnceLock::new();
     VALUE.get_or_init(|| {
         std::env::var_os("AURORA_DEMO")?;
-        std::env::var("TWILIGHT_WOODLAND").ok().filter(|s|matches!(s.as_str(),"observer"|"snow"|"rain"|"setup"|"manual"))
+        std::env::var("TWILIGHT_WOODLAND").ok().filter(|s|matches!(s.as_str(),"observer"|"snow"|"rain"|"setup"|"manual"|"city"|"night"))
     }).as_deref()
 }
 

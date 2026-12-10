@@ -2,7 +2,6 @@ def apply(root,read,write,edit):
     weather='crates/aurora-viewer/src/weather/mod.rs'
     app='crates/aurora-viewer/src/app.rs'
     ui='crates/aurora-viewer/src/ui/weather_window.rs'
-    write('crates/aurora-viewer/src/weather/station.rs',(root/'overlay/station_weather.rs').read_text())
     edit(weather,'use glam::Vec2;', 'pub mod station;\n\nuse glam::Vec2;')
     edit(weather,'pub struct WeatherSettings {','''pub struct WeatherSettings {
     pub station_follow: bool,

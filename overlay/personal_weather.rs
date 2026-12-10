@@ -1,5 +1,7 @@
 //! Personal ZIP weather. All outputs are local draw settings.
 use super::{Precipitation, WeatherSettings};
+use super::cities::City;
+use std::sync::Arc;
 use chrono::{DateTime, Datelike, Timelike, Utc};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
@@ -15,7 +17,7 @@ pub enum Clock { #[default] SecondLife, Zip }
 
 impl WeatherSettings {
     pub fn mode(&self) -> Mode {
-        self.personal_mode.unwrap_or(if self.enabled || self.station_follow || self.touched { Mode::Manual } else { Mode::Legacy })
+        self.personal_mode.unwrap_or(if self.enabled || self.touched { Mode::Manual } else { Mode::Legacy })
     }
     pub fn quiet(&self) -> Self {
         let mut w = self.clone();
@@ -25,10 +27,26 @@ impl WeatherSettings {
     }
 }
 
+pub const COUNTRIES:&[(&str,&str)]=&[("US","United States"),("AU","Australia"),("AT","Austria"),("BR","Brazil"),("CA","Canada"),("FR","France"),("DE","Germany"),("IN","India"),("JP","Japan"),("MX","Mexico"),("NL","Netherlands"),("ES","Spain"),("CH","Switzerland"),("GB","United Kingdom")];
+
+pub fn postal_code(country:&str, raw:&str)->Option<String> {
+    if !COUNTRIES.iter().any(|(c,_)|*c==country) {return None}
+    let code=raw.trim().to_ascii_uppercase();
+    if code.is_empty() || code.len()>12 || !code.bytes().all(|b|b.is_ascii_alphanumeric() || matches!(b,b'-'|b' ')){return None}
+    let compact=code.replace(' ',"");
+    match country {
+        "US"=>valid_zip(&compact).then_some(compact),
+        "CA"=>{let b=compact.as_bytes();if !matches!(b.len(),3|6) || !b.iter().enumerate().all(|(i,v)|if i%2==0 {v.is_ascii_alphabetic()} else {v.is_ascii_digit()}) {None} else {Some(compact[..3].into())}},
+        "GB"=>{let n=compact.len();let b=compact.as_bytes();let outward=if n>=5 && b[n-3].is_ascii_digit() && b[n-2..].iter().all(u8::is_ascii_alphabetic){&compact[..n-3]}else{&compact};
+            ((2..=4).contains(&outward.len()) && outward.as_bytes()[0].is_ascii_alphabetic() && outward.bytes().any(|v|v.is_ascii_digit())).then(||outward.to_owned())},
+        "NL"=>{let b=compact.as_bytes(); (matches!(b.len(),4|6) && b[..4].iter().all(u8::is_ascii_digit) && b[4..].iter().all(u8::is_ascii_alphabetic)).then(||compact[..4].into())},
+        _=>(compact.len()>=3).then_some(compact),
+    }
+}
 pub fn valid_zip(zip: &str) -> bool { zip.len() == 5 && zip.bytes().all(|b| b.is_ascii_digit()) }
 
 #[derive(Clone, Debug)]
-struct Place { lat: f64, lon: f64, grid: String, observation: Option<String> }
+struct Place { lat: f64, lon: f64, grid: String, zone:String, near_zone:bool, observation: Option<String>, global:bool, forecast:Option<(i64,Arc<Value>)> }
 #[derive(Clone, Debug)]
 pub struct Report {
     place: Place, pub cover: f32, temp: f32, humidity: f32, speed: f32, gust: f32,
@@ -134,10 +152,9 @@ impl Report {
         w.manual_sky=true; w.cloud_amount=self.cover; w.sky_lights=[1.0;3];
         w
     }
-    pub fn sun(&self, now: DateTime<Utc>) -> glam::Vec3 { solar(now,self.place.lat,self.place.lon) }
     fn summary(&self) -> String {
         let kind=if self.snow>0.0 {"Snow"} else if self.storm {"Thunderstorms"} else if self.rain>0.0 {"Rain"} else {"No precipitation"};
-        let source=if self.observed_at.is_some() {"NWS observation"} else {"NWS forecast"};
+        let source=if self.place.global {"MET Norway forecast"} else if self.observed_at.is_some() {"NWS observation"} else {"NWS forecast"};
         format!("{kind} · {:.0} °F / {:.1} °C · wind {:.0} mph · clouds {:.0}% · {source} at {} UTC",
             self.temp*1.8+32.0,self.temp,self.speed*2.237,self.cover*100.0,
             DateTime::<Utc>::from_timestamp(self.observed_at.unwrap_or(self.stamp),0).unwrap_or_default().format("%H:%M"))
@@ -146,7 +163,7 @@ impl Report {
 
 // NOAA fractional-year solar approximation, east/north/up in the local world.
 // Apparent horizon includes the Sun's radius and normal atmospheric refraction.
-fn solar(now: DateTime<Utc>, lat: f64, lon: f64) -> glam::Vec3 {
+pub fn solar(now: DateTime<Utc>, lat: f64, lon: f64) -> glam::Vec3 {
     let minutes=(now.num_seconds_from_midnight() as f64)/60.0;
     let year_days=if now.with_ordinal(366).is_some() {366.0} else {365.0};
     let g=std::f64::consts::TAU/year_days*(now.ordinal0() as f64+minutes/1440.0-0.5);
@@ -162,9 +179,35 @@ fn solar(now: DateTime<Utc>, lat: f64, lon: f64) -> glam::Vec3 {
     glam::Vec3::new((visible_alt.cos()*az.sin()) as f32,(visible_alt.cos()*az.cos()) as f32,visible_alt.sin() as f32)
 }
 
+// Principal Meeus lunar terms. Convert ecliptic coordinates to topocentric
+// east/north/up, including the Moon's appreciable horizontal parallax.
+pub fn lunar(now:DateTime<Utc>, latitude:f64, longitude:f64)->glam::Vec3 {
+    let days=now.timestamp() as f64/86400.0-10957.5;
+    let angle=|base:f64,rate:f64|(base+rate*days).rem_euclid(360.0).to_radians();
+    let l=angle(218.31645,13.17639648);
+    let d=angle(297.85019,12.19074912);
+    let m=angle(357.52911,0.98560028);
+    let a=angle(134.96340,13.06499295);
+    let f=angle(93.27210,13.22935024);
+    let lambda=l+(6.289*a.sin()+1.274*(2.0*d-a).sin()+0.658*(2.0*d).sin()+0.214*(2.0*a).sin()
+        -0.186*m.sin()-0.114*(2.0*f).sin()+0.059*(2.0*d-2.0*a).sin()+0.057*(2.0*d-m-a).sin()).to_radians();
+    let beta=(5.128*f.sin()+0.280*(a+f).sin()+0.277*(a-f).sin()+0.173*(2.0*d-f).sin()
+        +0.055*(2.0*d-a+f).sin()+0.046*(2.0*d-a-f).sin()+0.033*(2.0*d+f).sin()).to_radians();
+    let distance=385001.0-20905.0*a.cos()-3699.0*(2.0*d-a).cos()-2956.0*(2.0*d).cos()-570.0*(2.0*a).cos();
+    let eps=(23.4393-0.00000036*days).to_radians();
+    let x=beta.cos()*lambda.cos();let y=beta.cos()*lambda.sin()*eps.cos()-beta.sin()*eps.sin();
+    let z=beta.cos()*lambda.sin()*eps.sin()+beta.sin()*eps.cos();
+    let sidereal=angle(280.46061837+longitude,360.98564736629);
+    let lat=latitude.to_radians();let meridian=x*sidereal.cos()+y*sidereal.sin();
+    let east=-x*sidereal.sin()+y*sidereal.cos();
+    let north=z*lat.cos()-meridian*lat.sin();
+    let up=z*lat.sin()+meridian*lat.cos()-6371.0/distance;
+    glam::Vec3::new(east as f32,north as f32,up as f32).normalize()
+}
+
 async fn get(c:&Client,url:&str) -> Result<Value,String> {
     let mut res=c.get(url).send().await.map_err(|_|"Weather service unavailable")?.error_for_status().map_err(|e| {
-        if e.status()==Some(reqwest::StatusCode::NOT_FOUND) {"No weather coverage for this ZIP"} else {"Weather service unavailable"}
+        if e.status()==Some(reqwest::StatusCode::NOT_FOUND) {"No weather coverage for this location"} else {"Weather service unavailable"}
     })?;
     let mut bytes=Vec::new();
     while let Some(part)=res.chunk().await.map_err(|_|"Incomplete weather report")? {
@@ -173,26 +216,63 @@ async fn get(c:&Client,url:&str) -> Result<Value,String> {
     }
     serde_json::from_slice(&bytes).map_err(|_|"Weather service sent an unreadable report".into())
 }
-async fn fetch(zip:String, cached:Option<Place>) -> Result<Report,String> {
+fn international(place:Place, root:&Value, now:i64)->Result<Report,String> {
+    let rows=root["properties"]["timeseries"].as_array().ok_or("Missing international forecast")?;
+    let (row,stamp)=rows.iter().rev().find_map(|r|{
+        let t=DateTime::parse_from_rfc3339(r["time"].as_str()?).ok()?.timestamp();
+        (t<=now && now-t<10800).then_some((r,t))
+    }).ok_or("International forecast has expired")?;
+    let data=&row["data"];let d=&data["instant"]["details"];
+    let value=|k:&str|d[k].as_f64().map(|x|x as f32);
+    let h=if data["next_1_hours"].is_object(){&data["next_1_hours"]}else{&data["next_6_hours"]};
+    let symbol=h["summary"]["symbol_code"].as_str().unwrap_or("");
+    let wet=h["details"]["precipitation_amount"].as_f64().unwrap_or(0.0) as f32 / if data["next_1_hours"].is_object(){1.0}else{6.0};
+    let temp=value("air_temperature").ok_or("Missing international air temperature")?;
+    let snowing=symbol.contains("snow") || symbol.contains("sleet") || (symbol.is_empty() && temp<=0.0);
+    let amount=if wet>0.0 || symbol.contains("rain") || symbol.contains("snow") || symbol.contains("sleet") {
+        (wet/7.0).max(if symbol.contains("heavy"){0.8}else if symbol.contains("light"){0.22}else{0.4}).min(1.0)
+    }else{0.0};
+    let speed=value("wind_speed").ok_or("Missing international wind report")?;
+    Ok(Report {place,cover:(value("cloud_area_fraction").ok_or("Missing international cloud report")?/100.0).clamp(0.0,1.0),
+        temp,humidity:value("relative_humidity").unwrap_or(70.0),speed,gust:value("wind_speed_of_gust").unwrap_or(speed).max(speed),direction:value("wind_from_direction").unwrap_or(0.0),
+        rain:if snowing{0.0}else{amount},snow:if snowing{amount}else{0.0},storm:symbol.contains("thunder"),stamp:now,until:stamp+3600,observed_at:None,initial_ground:(0.0,0.0)})
+}
+async fn fetch(country:String, zip:String, city:Option<City>, cached:Option<Place>) -> Result<Report,String> {
     let c=Client::builder().timeout(Duration::from_secs(18)).redirect(reqwest::redirect::Policy::none())
-        .user_agent(concat!("TwilightViewer/","Nightly11 (https://www.starlightkawaii.com/twilight-viewer)"))
+        .user_agent("TwilightViewer/Nightly11 (https://github.com/StarlightKawaii/Twilight-Viewer/issues)")
         .build().map_err(|_|"Could not start weather lookup")?;
-    let place=if let Some(p)=cached {p} else {
-        let places=get(&c,&format!("https://api.zippopotam.us/us/{zip}")).await?;
-        let point=&places["places"][0];
-        let coord=|key:&str,max:f64|point[key].as_str()?.parse::<f64>().ok().filter(|x|x.is_finite() && x.abs()<=max);
-        let lat=coord("latitude",90.0).ok_or("ZIP location unavailable")?;
-        let lon=coord("longitude",180.0).ok_or("ZIP location unavailable")?;
-        let points=get(&c,&format!("https://api.weather.gov/points/{lat:.4},{lon:.4}")).await?;
-        let grid=points["properties"]["forecastGridData"].as_str().filter(|x|x.starts_with("https://api.weather.gov/gridpoints/")).ok_or("No NWS forecast for this ZIP")?;
-        let stations=get(&c,&format!("{grid}/stations")).await.ok();
-        let station=stations.as_ref().and_then(|d|d["observationStations"].as_array()).and_then(|rows| {
-            let mut choices=rows.iter().take(6).filter_map(Value::as_str).filter_map(|s|s.strip_prefix("https://api.weather.gov/stations/"))
-                .filter(|id|!id.is_empty() && id.bytes().all(|b|b.is_ascii_alphanumeric()));
-            choices.clone().find(|id|id.len()==4 && id.bytes().all(|b|b.is_ascii_uppercase())).or_else(||choices.next())
-        });
-        Place {lat,lon,grid:grid.into(),observation:station.map(|id|format!("https://api.weather.gov/stations/{id}/observations/latest"))}
+    let mut place=if let Some(p)=cached {p} else {
+        let city_zone=city.as_ref().map(|c|c.zone.clone());
+        let (lat,lon)=if let Some(city)=city {(city.lat,city.lon)} else {
+            let places=get(&c,&format!("https://api.zippopotam.us/{}/{zip}",country.to_ascii_lowercase())).await?;
+            let point=&places["places"][0];
+            let coord=|key:&str,max:f64|point[key].as_str()?.parse::<f64>().ok().filter(|x|x.is_finite() && x.abs()<=max);
+            (coord("latitude",90.0).ok_or("Postal location unavailable")?,coord("longitude",180.0).ok_or("Postal location unavailable")?)
+        };
+        if !lat.is_finite() || !lon.is_finite() || lat.abs()>90.0 || lon.abs()>180.0 {return Err("Invalid location".into())}
+        if country!="US" {
+            Place {lat,lon,near_zone:city_zone.is_none(),zone:city_zone.unwrap_or_else(||super::cities::nearby_timezone(&country,lat,lon)),grid:format!("https://api.met.no/weatherapi/locationforecast/2.0/compact?lat={lat:.4}&lon={lon:.4}"),observation:None,global:true,forecast:None}
+        } else {
+            let points=get(&c,&format!("https://api.weather.gov/points/{lat:.4},{lon:.4}")).await?;
+            let grid=points["properties"]["forecastGridData"].as_str().filter(|x|x.starts_with("https://api.weather.gov/gridpoints/")).ok_or("No NWS coverage for this location")?;
+            let stations=get(&c,&format!("{grid}/stations")).await.ok();
+            let station=stations.as_ref().and_then(|d|d["observationStations"].as_array()).and_then(|rows| {
+                let mut choices=rows.iter().take(6).filter_map(Value::as_str).filter_map(|s|s.strip_prefix("https://api.weather.gov/stations/"))
+                    .filter(|id|!id.is_empty() && id.bytes().all(|b|b.is_ascii_alphanumeric()));
+                choices.clone().find(|id|id.len()==4 && id.bytes().all(|b|b.is_ascii_uppercase())).or_else(||choices.next())
+            });
+            Place {lat,lon,near_zone:false,zone:points["properties"]["timeZone"].as_str().map(str::to_owned).or(city_zone).unwrap_or_default(),grid:grid.into(),observation:station.map(|id|format!("https://api.weather.gov/stations/{id}/observations/latest")),global:false,forecast:None}
+        }
     };
+    if place.global {
+        let now=Utc::now().timestamp();
+        if place.forecast.as_ref().is_none_or(|(at,_)|now-*at>=10800) {
+            let forecast=Arc::new(get(&c,&place.grid).await?);
+            place.forecast=Some((now,forecast));
+        }
+        let series=place.forecast.as_ref().unwrap().1.clone();
+        return international(place,&series,now);
+    }
     let grid=get(&c,&place.grid).await?;
     let now=Utc::now().timestamp();
     let properties=&grid["properties"];
@@ -210,19 +290,30 @@ async fn fetch(zip:String, cached:Option<Place>) -> Result<Report,String> {
 
 #[derive(Default)]
 pub struct Personal {
-    zip:String, pending:Option<Receiver<Result<Report,String>>>, next:Option<Instant>,
+    zip:String, country:String, city:Option<City>, code:Option<String>, pending:Option<Receiver<Result<Report,String>>>, next:Option<Instant>,
+    last_place:Option<Place>,
     pub report:Option<Report>, pub status:String, last_tick:Option<Instant>,
     pub snow_mm:f32, pub water_mm:f32,
 }
 impl Personal {
-    pub fn poll(&mut self, zip:&str, rt:&Handle, now:Instant) {
-        if self.zip!=zip { *self=Self {zip:zip.into(),..Self::default()}; }
-        if !valid_zip(zip) {return}
+    pub fn location(&self)->Option<(f64,f64)> {
+        self.report.as_ref().map(|r|(r.place.lat,r.place.lon)).or_else(||self.last_place.as_ref().map(|p|(p.lat,p.lon))).or_else(||self.city.as_ref().map(|c|(c.lat,c.lon)))
+    }
+    pub fn zone(&self)->(&str,bool) {
+        if let Some(p)=self.report.as_ref().map(|r|&r.place).or(self.last_place.as_ref()) {(&p.zone,p.near_zone)}
+        else {self.city.as_ref().map_or(("",false),|c|(c.zone.as_str(),false))}
+    }
+    pub fn poll(&mut self, country:&str, zip:&str, city:Option<&City>, rt:&Handle, now:Instant) {
+        let country=city.map_or(country,|c|c.country.as_str());
+        if self.zip!=zip || self.country!=country || self.city.as_ref()!=city {
+            *self=Self {zip:zip.into(),country:country.into(),city:city.cloned(),code:postal_code(country,zip),..Self::default()};
+        }
+        if self.code.is_none() && self.city.is_none() {return}
         if let Some(rx)=&self.pending {
             let reply=match rx.try_recv() { Ok(r)=>Some(r), Err(TryRecvError::Empty)=>None, Err(TryRecvError::Disconnected)=>Some(Err("Weather lookup interrupted".into())) };
             if let Some(r)=reply {
                 self.pending=None;
-                let seconds=match r { Ok(report)=>{if self.report.is_none() && self.last_tick.is_none_or(|_| self.snow_mm==0.0 && self.water_mm==0.0) {(self.snow_mm,self.water_mm)=report.initial_ground;} self.status=report.summary(); let ttl=(report.until-Utc::now().timestamp()).clamp(60,600);self.report=Some(report);ttl as u64},
+                let seconds=match r { Ok(report)=>{self.last_place=Some(report.place.clone());if self.report.is_none() && self.last_tick.is_none_or(|_| self.snow_mm==0.0 && self.water_mm==0.0) {(self.snow_mm,self.water_mm)=report.initial_ground;} self.status=report.summary(); let ttl=(report.until-Utc::now().timestamp()).clamp(60,600);self.report=Some(report);ttl as u64},
                     Err(error)=>{self.status=if self.report.is_some() {format!("{error} · using last forecast; retrying")} else {format!("{error} · retrying")};120} };
                 self.next=Some(now+Duration::from_secs(seconds));
             }
@@ -233,8 +324,8 @@ impl Personal {
         if self.pending.is_none() && self.next.is_none_or(|n|now>=n) {
             if self.report.is_none(){self.status="Checking the ZIP forecast…".into();}
             let (tx,rx)=mpsc::channel(); self.pending=Some(rx);
-            let zip=zip.to_owned();let place=self.report.as_ref().map(|r|r.place.clone());
-            rt.spawn(async move {let _=tx.send(fetch(zip,place).await);});
+            let zip=self.code.clone().unwrap_or_default();let country=self.country.clone();let city=self.city.clone();let place=self.last_place.clone();
+            rt.spawn(async move {let _=tx.send(fetch(country,zip,city,place).await);});
         }
         self.advance(now);
     }
@@ -244,10 +335,12 @@ impl Personal {
             r.ground(&mut self.snow_mm,&mut self.water_mm,hours);
         }
     }
-    pub fn demo(&mut self, snow:bool) {
+    pub fn demo(&mut self, scenario:&str) {
         if self.report.is_some(){return}
-        let r=Report {place:Place {lat:44.66,lon:-111.1,grid:String::new(),observation:None},cover:if snow {0.86} else {0.72},temp:if snow {-4.0} else {8.0},humidity:84.0,speed:4.6,gust:7.5,direction:248.0,rain:if snow {0.0}else{0.65},snow:if snow {0.78}else{0.0},storm:false,stamp:Utc::now().timestamp(),until:i64::MAX,observed_at:None,initial_ground:(0.0,0.0)};
-        self.status=format!("Offline sample · {}",r.summary());self.snow_mm=if snow {84.0}else{0.0};self.water_mm=if snow {0.0}else{3.5};self.report=Some(r);
+        let snow=scenario!="rain" && scenario!="night";
+        let clear=scenario=="night";
+        let r=Report {place:Place {lat:44.66,lon:-111.1,grid:String::new(),zone:"America/Denver".into(),near_zone:false,observation:None,global:false,forecast:None},cover:if clear {0.06} else if snow {0.86} else {0.72},temp:if snow {-4.0} else {8.0},humidity:84.0,speed:4.6,gust:7.5,direction:248.0,rain:if snow || clear {0.0}else{0.65},snow:if snow {0.78}else{0.0},storm:false,stamp:Utc::now().timestamp(),until:i64::MAX,observed_at:None,initial_ground:(0.0,0.0)};
+        self.status=format!("Offline sample · {}",r.summary());self.snow_mm=if snow {84.0}else{0.0};self.water_mm=if snow || clear {0.0}else{3.5};self.report=Some(r);
     }
 }
 
@@ -264,7 +357,7 @@ pub fn check_offline() -> anyhow::Result<()> {
     g["windSpeed"]["uom"]=json!("wmoUnit:km_h-1");
     g["windGust"]["uom"]=json!("wmoUnit:km_h-1");
     g["weather"]=value(json!([{"weather":"rain_showers","intensity":"moderate"}]));
-    let place=Place{lat:45.5,lon:-122.6,grid:String::new(),observation:None};
+    let place=Place{lat:45.5,lon:-122.6,grid:String::new(),zone:"America/Denver".into(),near_zone:false,observation:None,global:false,forecast:None};
     let mut r=Report::from_grid(place.clone(),&g,t).map_err(anyhow::Error::msg)?;
     let mut observed=r.clone();
     let obs=json!({"timestamp":"2026-06-21T11:55:00Z","temperature":{"unitCode":"wmoUnit:degC","value":-1.5},"presentWeather":[{"weather":"snow","intensity":"light"}],"cloudLayers":[{"amount":"OVC"}]});
@@ -291,6 +384,18 @@ pub fn check_offline() -> anyhow::Result<()> {
     ensure!(solar(stamp("2026-06-21T12:35:00Z"),45.5,-122.6).z>0.0);
     ensure!(solar(stamp("2026-06-22T03:50:00Z"),45.5,-122.6).z>0.0);
     ensure!(solar(stamp("2026-06-22T04:20:00Z"),45.5,-122.6).z<0.0);
+    for (date,sign) in [("2026-12-09T00:52:00Z",1.0),("2026-12-24T01:28:00Z",-1.0)] {
+        let at=stamp(date);
+        ensure!(solar(at,45.5,-122.6).dot(lunar(at,45.5,-122.6))*sign>0.97);
+    }
+    ensure!(postal_code("GB","sw1a 1aa").as_deref()==Some("SW1A") && postal_code("CA","M5V 2T6").as_deref()==Some("M5V"));
+    let cities=super::cities::search("Portland, Oregon");
+    ensure!(cities.iter().any(|v|v.country=="US" && (v.lat-45.52).abs()<0.1));
+    ensure!(super::cities::search("Lyon, France").iter().any(|v|v.country=="FR"));
+    let mut place=run.report.as_ref().unwrap().place.clone();place.global=true;
+    let data=json!({"properties":{"timeseries":[{"time":"2026-06-21T12:00:00Z","data":{"instant":{"details":{"air_temperature":-2.0,"cloud_area_fraction":96.0,"wind_speed":5.0,"wind_from_direction":245.0}},"next_1_hours":{"summary":{"symbol_code":"snow"},"details":{"precipitation_amount":0.75}}}}]}});
+    let international=international(place,&data,t).map_err(anyhow::Error::msg)?;
+    ensure!(international.snow>0.0 && international.cover>0.95 && international.direction==245.0);
     ensure!(!settings.quiet().enabled && settings.quiet().fall()==0.0);
     println!("Nightly 11 personal weather checks passed");
     Ok(())

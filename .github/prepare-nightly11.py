@@ -16,6 +16,10 @@ for name, expected in data['files'].items():
 patch = root / '.github/nightly11-base.patch'
 subprocess.run(['patch','--batch','--forward','--fuzz=0','-p1','-i',str(patch)],cwd=source,check=True)
 changed = [line[6:] for line in patch.read_text().splitlines() if line.startswith('+++ b/')]
+retired='crates/aurora-viewer/src/weather/station.rs'
+(source/retired).unlink(missing_ok=True)
+data['files'].pop(retired,None)
+changed=[p for p in changed if p!=retired]
 changed.extend(patch_personal_weather.apply(root,source))
 for name in ('twilight-build.txt','twilight-version.txt'):
     target = 'crates/aurora-version/' + name

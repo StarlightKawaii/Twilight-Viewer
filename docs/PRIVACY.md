@@ -40,9 +40,9 @@ changes add no analytics server, remote AI service or automatic crash-upload
 service. Required Second Life viewer statistics remain enabled. Automatic
 upstream Aurora release checks are disabled in this fork.
 
-## Personal ZIP weather
+## Personal weather
 
-Choosing ZIP Weather and applying a ZIP sends it to Zippopotam.us. The viewer sends its coordinates to api.weather.gov for the National Weather Service forecast. Those services can see your IP address. The ZIP is saved in your local viewer settings. The lookup sends no avatar name, region, or in-world position. Choosing Manual or Legacy Environment stops forecast refreshes.
+City autocomplete searches a GeoNames index on your device. Picking a city sends its coordinates to the weather service. Applying a postal code first sends the country and code to Zippopotam.us. US locations use api.weather.gov. International locations use api.met.no. These providers see ordinary connection information, including your IP address. The viewer saves the selected location in your local settings. Weather lookups send no avatar name, region or in-world position. Choosing Manual or Legacy Environment stops refreshing the selected location.
 
 ## Logs and reports
 

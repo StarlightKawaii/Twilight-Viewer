@@ -9,7 +9,7 @@ from smoke_image import check_scene
 
 binary, out = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
 out.mkdir(parents=True, exist_ok=True)
-for mode in ('observer','snow','rain','setup','manual'):
+for mode in ('observer','snow','rain','setup','manual','city','night'):
     with tempfile.TemporaryDirectory() as home:
         path = out / f'nightly11-woodland-{mode}.png'
         env = dict(os.environ, HOME=home, AURORA_DEMO='1', TWILIGHT_OFFLINE_TEST='1',
@@ -23,5 +23,9 @@ for mode in ('observer','snow','rain','setup','manual'):
             raise RuntimeError(f'{mode} capture failed ({result.returncode})\n{log[-9000:]}')
         if re.search('Validation Error|Shader compilation failed|Device lost',log,re.I):
             raise RuntimeError(f'{mode} graphics failure\n{log[-9000:]}')
-        print(mode,check_scene(path,require_colour=mode not in ('setup','manual')),flush=True)
+        if mode=='night':
+            if path.stat().st_size<10000 or path.read_bytes()[:8]!=bytes.fromhex('89504e470d0a1a0a'):
+                raise RuntimeError('Night sky capture was empty')
+        else:
+            print(mode,check_scene(path,require_colour=mode not in ('setup','manual','city')),flush=True)
 assert (out/'nightly11-woodland-observer.png').read_bytes() != (out/'nightly11-woodland-snow.png').read_bytes()
