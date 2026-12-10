@@ -1,0 +1,34 @@
+name: Photograph Twilight Weather for the existing preview carousel
+on:
+  push:
+    branches: [site/nightly11-woodland-photos]
+    paths: ['.github/workflows/woodland-photos.yml', 'website/woodland/source/**']
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        scene: [setup, city, manual]
+    steps:
+      - name: Run the released viewer and capture the original controls
+        env:
+          SCENE: ${{ matrix.scene }}
+        run: |
+          set -eu
+          curl -fsSL --retry 3 https://github.com/StarlightKawaii/Twilight-Viewer/releases/download/v0.1.5-nightly.11/Twilight-Viewer-0.1.5-nightly.11-Mac-arm64.zip -o viewer.zip
+          echo 'd8176c765a41bf4a6e64a37c7f793d116dd58194703535f551b8eafeadd18980  viewer.zip' | shasum -a256 -c -
+          ditto -x -k viewer.zip installed
+          mkdir -p capture
+          export TWILIGHT_WOODLAND="$SCENE" AURORA_DEMO=1 TWILIGHT_OFFLINE_TEST=1 AURORA_DEMO_POS=98,63 AURORA_DEMO_CLOUDS=fair AURORA_DEMO_CLOUDS_PITCH=3 AURORA_WINDOW_SIZE=1280,800 AURORA_CAPTURE_EXIT=1 AURORA_CAPTURE_FRAMES=690
+          export AURORA_DEMO_OPACITY='active:1,inactive:1,bars:1,menus:1,conversations:1'
+          export AURORA_CAPTURE="$PWD/capture/$SCENE.png"
+          "installed/Twilight Viewer.app/Contents/MacOS/twilight-viewer" > "$RUNNER_TEMP/viewer.log" 2>&1
+          test -s "capture/$SCENE.png"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: photo-chrome-${{ matrix.scene }}
+          path: capture/*.png
+          retention-days: 7
