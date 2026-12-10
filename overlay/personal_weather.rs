@@ -28,11 +28,11 @@ impl WeatherSettings {
 pub fn valid_zip(zip: &str) -> bool { zip.len() == 5 && zip.bytes().all(|b| b.is_ascii_digit()) }
 
 #[derive(Clone, Debug)]
-struct Place { lat: f64, lon: f64, grid: String }
+struct Place { lat: f64, lon: f64, grid: String, observation: Option<String> }
 #[derive(Clone, Debug)]
 pub struct Report {
     place: Place, pub cover: f32, temp: f32, humidity: f32, speed: f32, gust: f32,
-    direction: f32, rain: f32, snow: f32, storm: bool, stamp: i64, until: i64,
+    direction: f32, rain: f32, snow: f32, storm: bool, stamp: i64, until: i64, observed_at: Option<i64>, initial_ground: (f32,f32),
 }
 
 fn span(text: &str) -> Option<(i64,i64)> {
@@ -87,7 +87,41 @@ impl Report {
             })
         };
         let speed = wind("windSpeed").ok_or_else(missing)?;
-        Ok(Self {place, cover:(clouds/100.0).clamp(0.0,1.0), temp, humidity:number(grid,"relativeHumidity",now).unwrap_or(70.0).clamp(0.0,100.0), speed, gust:wind("windGust").unwrap_or(speed).max(speed), direction:number(grid,"windDirection",now).unwrap_or(0.0), rain,snow,storm,stamp:now,until})
+        Ok(Self {place, cover:(clouds/100.0).clamp(0.0,1.0), temp, humidity:number(grid,"relativeHumidity",now).unwrap_or(70.0).clamp(0.0,100.0), speed, gust:wind("windGust").unwrap_or(speed).max(speed), direction:number(grid,"windDirection",now).unwrap_or(0.0), rain,snow,storm,stamp:now,until,observed_at:None,initial_ground:(0.0,0.0)})
+    }
+    fn observation(&mut self, data:&Value, now:i64) {
+        let Some(at)=data["timestamp"].as_str().and_then(|s|DateTime::parse_from_rfc3339(s).ok()).map(|d|d.timestamp()) else {return};
+        if !(0..=5400).contains(&(now-at)) {return}
+        let value=|key:&str, unit:&str| (data[key]["unitCode"].as_str()==Some(unit)
+            && !matches!(data[key]["qualityControl"].as_str(),Some("X"|"Q"|"B"))).then(|| data[key]["value"].as_f64().map(|x|x as f32)).flatten();
+        let mut usable=false;
+        if let Some(t)=value("temperature","wmoUnit:degC"){self.temp=t; usable=true;}
+        if let Some(h)=value("relativeHumidity","wmoUnit:percent"){self.humidity=h.clamp(0.0,100.0);usable=true;}
+        if let Some(w)=value("windSpeed","wmoUnit:km_h-1"){self.speed=(w/3.6).max(0.0);self.gust=value("windGust","wmoUnit:km_h-1").map_or(self.speed,|g|(g/3.6).max(self.speed));usable=true;}
+        if let Some(d)=value("windDirection","wmoUnit:degree_(angle)"){self.direction=d;}
+        if let Some(cover)=data["cloudLayers"].as_array().and_then(|rows| rows.iter().filter_map(|r|match r["amount"].as_str()?{
+            "CLR"|"SKC" => Some(0.0_f32), "FEW"=>Some(0.20),"SCT"=>Some(0.44),"BKN"=>Some(0.76),"OVC"|"VV"=>Some(1.0),_=>None}).reduce(f32::max)) {
+            self.cover=cover;usable=true;
+        }
+        if let Some(rows)=data["presentWeather"].as_array()
+            && (!rows.is_empty() || data["rawMessage"].as_str().is_some_and(|s|!s.is_empty()) || data["textDescription"].as_str().is_some_and(|s|!s.is_empty())) {
+            self.rain=0.0;self.snow=0.0;self.storm=false;
+            for row in rows {
+                let kind=row["weather"].as_str().unwrap_or("");
+                let amount=match row["intensity"].as_str(){Some("heavy")=>0.95,Some("light")=>0.25,_=>0.55};
+                if kind.contains("snow") || kind.contains("ice_pellet"){self.snow=self.snow.max(amount);}
+                if kind.contains("rain") || kind.contains("drizzle"){self.rain=self.rain.max(amount);}
+                self.storm |= row["modifier"].as_str()==Some("thunderstorms") || kind.contains("thunder");
+            }
+            usable=true;
+        }
+        if usable {self.observed_at=Some(at);}
+    }
+    fn ground(&self, snow:&mut f32, water:&mut f32, hours:f32) {
+        let melt=(self.temp.max(0.0)*1.2*hours).min(*snow);
+        *snow=(*snow+self.snow*12.0*hours-melt).clamp(0.0,250.0);
+        let dry=if self.temp>0.0 {(0.12+0.055*self.temp+0.04*self.speed)*(1.05-self.humidity/100.0)*(1.4-0.6*self.cover)} else {0.0};
+        *water=(*water+(self.rain*8.0-dry)*hours+melt/10.0).clamp(0.0,6.0);
     }
     pub fn draw(&self, manual: &WeatherSettings) -> WeatherSettings {
         let mut w = manual.clone();
@@ -103,9 +137,10 @@ impl Report {
     pub fn sun(&self, now: DateTime<Utc>) -> glam::Vec3 { solar(now,self.place.lat,self.place.lon) }
     fn summary(&self) -> String {
         let kind=if self.snow>0.0 {"Snow"} else if self.storm {"Thunderstorms"} else if self.rain>0.0 {"Rain"} else {"No precipitation"};
-        format!("{kind} · {:.0} °F / {:.1} °C · wind {:.0} mph · clouds {:.0}% · NWS forecast at {} UTC",
+        let source=if self.observed_at.is_some() {"NWS observation"} else {"NWS forecast"};
+        format!("{kind} · {:.0} °F / {:.1} °C · wind {:.0} mph · clouds {:.0}% · {source} at {} UTC",
             self.temp*1.8+32.0,self.temp,self.speed*2.237,self.cover*100.0,
-            DateTime::<Utc>::from_timestamp(self.stamp,0).unwrap_or_default().format("%H:%M"))
+            DateTime::<Utc>::from_timestamp(self.observed_at.unwrap_or(self.stamp),0).unwrap_or_default().format("%H:%M"))
     }
 }
 
@@ -150,10 +185,27 @@ async fn fetch(zip:String, cached:Option<Place>) -> Result<Report,String> {
         let lon=coord("longitude",180.0).ok_or("ZIP location unavailable")?;
         let points=get(&c,&format!("https://api.weather.gov/points/{lat:.4},{lon:.4}")).await?;
         let grid=points["properties"]["forecastGridData"].as_str().filter(|x|x.starts_with("https://api.weather.gov/gridpoints/")).ok_or("No NWS forecast for this ZIP")?;
-        Place {lat,lon,grid:grid.into()}
+        let stations=get(&c,&format!("{grid}/stations")).await.ok();
+        let station=stations.as_ref().and_then(|d|d["observationStations"].as_array()).and_then(|rows| {
+            let mut choices=rows.iter().take(6).filter_map(Value::as_str).filter_map(|s|s.strip_prefix("https://api.weather.gov/stations/"))
+                .filter(|id|!id.is_empty() && id.bytes().all(|b|b.is_ascii_alphanumeric()));
+            choices.clone().find(|id|id.len()==4 && id.bytes().all(|b|b.is_ascii_uppercase())).or_else(||choices.next())
+        });
+        Place {lat,lon,grid:grid.into(),observation:station.map(|id|format!("https://api.weather.gov/stations/{id}/observations/latest"))}
     };
     let grid=get(&c,&place.grid).await?;
-    Report::from_grid(place,&grid["properties"],Utc::now().timestamp())
+    let now=Utc::now().timestamp();
+    let properties=&grid["properties"];
+    let mut report=Report::from_grid(place.clone(),properties,now)?;
+    let (mut snow,mut water)=(0.0,0.0);
+    for half_hour in (1..=24).rev() {
+        if let Ok(earlier)=Report::from_grid(place.clone(),properties,now-half_hour*1800) {
+            earlier.ground(&mut snow,&mut water,0.5);
+        }
+    }
+    report.initial_ground=(snow,water);
+    if let Some(url)=&place.observation && let Ok(obs)=get(&c,url).await {report.observation(&obs["properties"],now);}
+    Ok(report)
 }
 
 #[derive(Default)]
@@ -170,7 +222,7 @@ impl Personal {
             let reply=match rx.try_recv() { Ok(r)=>Some(r), Err(TryRecvError::Empty)=>None, Err(TryRecvError::Disconnected)=>Some(Err("Weather lookup interrupted".into())) };
             if let Some(r)=reply {
                 self.pending=None;
-                let seconds=match r { Ok(report)=>{self.status=report.summary(); let ttl=(report.until-Utc::now().timestamp()).clamp(60,600);self.report=Some(report);ttl as u64},
+                let seconds=match r { Ok(report)=>{if self.report.is_none() && self.last_tick.is_none_or(|_| self.snow_mm==0.0 && self.water_mm==0.0) {(self.snow_mm,self.water_mm)=report.initial_ground;} self.status=report.summary(); let ttl=(report.until-Utc::now().timestamp()).clamp(60,600);self.report=Some(report);ttl as u64},
                     Err(error)=>{self.status=if self.report.is_some() {format!("{error} · using last forecast; retrying")} else {format!("{error} · retrying")};120} };
                 self.next=Some(now+Duration::from_secs(seconds));
             }
@@ -189,15 +241,12 @@ impl Personal {
     pub fn advance(&mut self, now:Instant) {
         let hours=self.last_tick.replace(now).map_or(0.0,|t|now.saturating_duration_since(t).as_secs_f32().min(900.0)/3600.0);
         if let Some(r)=&self.report {
-            let melt=(r.temp.max(0.0)*1.2*hours).min(self.snow_mm);
-            self.snow_mm=(self.snow_mm+r.snow*12.0*hours-melt).clamp(0.0,250.0);
-            let dry=if r.temp>0.0 {(0.12+0.055*r.temp+0.04*r.speed)*(1.05-r.humidity/100.0)*(1.4-0.6*r.cover)} else {0.0};
-            self.water_mm=(self.water_mm+(r.rain*8.0-dry)*hours+melt/10.0).clamp(0.0,6.0);
+            r.ground(&mut self.snow_mm,&mut self.water_mm,hours);
         }
     }
     pub fn demo(&mut self, snow:bool) {
         if self.report.is_some(){return}
-        let r=Report {place:Place {lat:44.66,lon:-111.1,grid:String::new()},cover:if snow {0.86} else {0.72},temp:if snow {-4.0} else {8.0},humidity:84.0,speed:4.6,gust:7.5,direction:248.0,rain:if snow {0.0}else{0.65},snow:if snow {0.78}else{0.0},storm:false,stamp:Utc::now().timestamp(),until:i64::MAX};
+        let r=Report {place:Place {lat:44.66,lon:-111.1,grid:String::new(),observation:None},cover:if snow {0.86} else {0.72},temp:if snow {-4.0} else {8.0},humidity:84.0,speed:4.6,gust:7.5,direction:248.0,rain:if snow {0.0}else{0.65},snow:if snow {0.78}else{0.0},storm:false,stamp:Utc::now().timestamp(),until:i64::MAX,observed_at:None,initial_ground:(0.0,0.0)};
         self.status=format!("Offline sample · {}",r.summary());self.snow_mm=if snow {84.0}else{0.0};self.water_mm=if snow {0.0}else{3.5};self.report=Some(r);
     }
 }
@@ -215,8 +264,12 @@ pub fn check_offline() -> anyhow::Result<()> {
     g["windSpeed"]["uom"]=json!("wmoUnit:km_h-1");
     g["windGust"]["uom"]=json!("wmoUnit:km_h-1");
     g["weather"]=value(json!([{"weather":"rain_showers","intensity":"moderate"}]));
-    let place=Place{lat:45.5,lon:-122.6,grid:String::new()};
+    let place=Place{lat:45.5,lon:-122.6,grid:String::new(),observation:None};
     let mut r=Report::from_grid(place.clone(),&g,t).map_err(anyhow::Error::msg)?;
+    let mut observed=r.clone();
+    let obs=json!({"timestamp":"2026-06-21T11:55:00Z","temperature":{"unitCode":"wmoUnit:degC","value":-1.5},"presentWeather":[{"weather":"snow","intensity":"light"}],"cloudLayers":[{"amount":"OVC"}]});
+    observed.observation(&obs,t+7200);ensure!(observed.observed_at.is_none());
+    observed.observation(&obs,t);ensure!(observed.observed_at.is_some() && observed.cover==1.0 && observed.snow>0.0 && observed.rain==0.0 && observed.temp<0.0);
     let mut settings=WeatherSettings::default();
     ensure!(settings.mode()==Mode::Legacy);
     settings.personal_mode=Some(Mode::Manual);
@@ -228,7 +281,7 @@ pub fn check_offline() -> anyhow::Result<()> {
     ensure!(Report::from_grid(place.clone(),&g,t+7200).is_err());
     g["temperature"]=value(json!(-6));g["weather"]=value(json!([{"weather":"snow","intensity":"heavy"}]));
     let frozen=Report::from_grid(place,&g,t).map_err(anyhow::Error::msg)?;
-    ensure!(frozen.draw(&settings).snow()>0.8);
+    let falling=frozen.draw(&settings); ensure!(falling.snowing() && falling.fall()>0.8);
     let time=Instant::now();let mut run=Personal {report:Some(frozen),last_tick:Some(time),..Default::default()};
     run.advance(time+Duration::from_secs(900)); ensure!(run.snow_mm>0.0 && run.water_mm==0.0);
     run.snow_mm=0.5;let before=run.snow_mm;r.rain=0.0;r.snow=0.0;r.temp=20.0;run.water_mm=5.0;run.report=Some(r);
