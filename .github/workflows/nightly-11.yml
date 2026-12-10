@@ -86,11 +86,6 @@ jobs:
             codesign --verify --strict "$app"
             test "$("$app/Contents/MacOS/twilight-viewer" --version)" = "Twilight Viewer $VERSION"
             test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Contents/Info.plist")" = 35
-            TWILIGHT_OFFLINE_TEST=1 "$app/Contents/MacOS/twilight-viewer" --check-personal-weather
-            python3 tools/capture_woodland.py "$app/Contents/MacOS/twilight-viewer" deliver
-            swift tools/read_screenshot.swift deliver/nightly11-about.png > "$RUNNER_TEMP/about-ocr.txt"
-            cat "$RUNNER_TEMP/about-ocr.txt"
-            grep -Eiq 'nightly[[:space:]]*11' "$RUNNER_TEMP/about-ocr.txt"
             mv "$dist/Twilight-Viewer-$VERSION-macos-arm64.zip" "deliver/Twilight-Viewer-$VERSION-Mac-arm64.zip"
             mv "$dist/Twilight-Viewer-$VERSION-source.tar.gz" deliver/
           else
@@ -103,7 +98,38 @@ jobs:
           path: deliver/*
           if-no-files-found: error
           compression-level: 0
-          retention-days: 1
+          retention-days: 3
+  test-mac:
+    needs: build
+    runs-on: macos-15
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Run the packaged app and render the woodland
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TWILIGHT_OFFLINE_TEST: '1'
+        run: |
+          set -eu
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name nightly11-Mac --dir archives
+          ditto -x -k archives/*-Mac-arm64.zip installed
+          app="installed/Twilight Viewer.app"
+          "$app/Contents/MacOS/twilight-viewer" --check-personal-weather
+          python3 tools/capture_woodland.py "$app/Contents/MacOS/twilight-viewer" deliver
+          swift tools/read_screenshot.swift deliver/nightly11-about.png > "$RUNNER_TEMP/about-ocr.txt"
+          cat "$RUNNER_TEMP/about-ocr.txt"
+          grep -Eiq 'nightly[[:space:]]*11' "$RUNNER_TEMP/about-ocr.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: nightly11-Woodland
+          path: deliver/*.png
+          if-no-files-found: warn
+          retention-days: 3
   test-windows:
     needs: build
     runs-on: windows-2025
@@ -127,7 +153,7 @@ jobs:
       actions: read
       contents: read
   publish:
-    needs: test-windows
+    needs: [test-windows, test-mac]
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -141,7 +167,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          for platform in Mac Windows; do
+          for platform in Mac Windows Woodland; do
             gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "nightly11-$platform" --dir deliver
           done
           cd deliver

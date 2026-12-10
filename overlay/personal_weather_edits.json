@@ -186,5 +186,17 @@
       "title_with(get().title.as_deref(), env!(\"AURORA_BUILD_PROFILE\"), aurora_version::version())",
       "title_with(get().title.as_deref(), env!(\"AURORA_BUILD_PROFILE\"), &aurora_version::display_version())"
     ]
+  ],
+  "crates/aurora-viewer/src/external_url.rs": [
+    [
+      " | AppLink::WeatherStation(_)",
+      ""
+    ]
+  ],
+  "crates/aurora-viewer/src/ui/chat/action_marker.rs": [
+    [
+      " | AppLink::WeatherStation(_)",
+      ""
+    ]
   ]
 }
