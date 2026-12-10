@@ -1,0 +1,48 @@
+name: Check Twilight skies, weather switches and snow
+on:
+  push:
+    branches: [qa/nightly11-weather-36]
+    paths: ['.github/workflows/check-weather.yml']
+permissions:
+  contents: read
+env:
+  CARGO_INCREMENTAL: '0'
+  AURORA_VERSION_TAG: v0.1.5-nightly.11
+  TWILIGHT_OFFLINE_TEST: '1'
+jobs:
+  weather:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Prepare and verify the exact release source
+        run: |
+          set -eu
+          rustup toolchain install 1.100.0 --profile minimal
+          echo "RUSTUP_TOOLCHAIN=1.100.0" >> "$GITHUB_ENV"
+          archive="$RUNNER_TEMP/viewer-source.tar.gz"
+          base_version=0.1.5-nightly.10
+          curl -fsSL --retry 3 -o "$archive" "https://github.com/$GITHUB_REPOSITORY/releases/download/v$base_version/Twilight-Viewer-$base_version-source.tar.gz"
+          echo "cbc8b33a0117f8b1f95a05c4c3eae2caa73ae2f3abe5fbf6709c062543fa7cd0  $archive" | shasum -a 256 -c -
+          mkdir -p upstream
+          tar -xzf "$archive" -C upstream --strip-components=2 Twilight-Viewer/upstream
+          python3 .github/prepare-nightly11.py
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev
+          echo '
+          #[test]
+          fn personal_weather_checks() {
+              check_offline().expect("personal weather checks");
+          }
+          ' >> upstream/crates/aurora-viewer/src/weather/personal.rs
+      - name: Validate the scene shaders
+        working-directory: upstream
+        run: cargo test --profile ci --locked -p aurora-render --lib scene_shader_is_valid -- --nocapture
+      - name: Check renderer ground memory
+        working-directory: upstream
+        run: cargo test --profile ci --locked -p aurora-render --lib weather -- --nocapture
+      - name: Test sky independence, place search, preferences and cold accumulation
+        working-directory: upstream
+        run: cargo test --profile ci --locked -p aurora-viewer --bin aurora-viewer weather:: -- --nocapture
