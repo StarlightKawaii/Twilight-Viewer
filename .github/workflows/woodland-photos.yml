@@ -5,6 +5,7 @@ on:
     paths: ['.github/workflows/woodland-photos.yml', 'website/woodland/source/**']
 permissions:
   contents: read
+  actions: read
 jobs:
   capture:
     runs-on: macos-15
@@ -13,14 +14,17 @@ jobs:
       matrix:
         scene: [setup, city, manual]
     steps:
-      - name: Run the released viewer and capture the original controls
+      - name: Run the Nightly 11 build 36 candidate and capture the original controls
         env:
+          GH_TOKEN: ${{ github.token }}
           SCENE: ${{ matrix.scene }}
         run: |
           set -eu
-          curl -fsSL --retry 3 https://github.com/StarlightKawaii/Twilight-Viewer/releases/download/v0.1.5-nightly.11/Twilight-Viewer-0.1.5-nightly.11-Mac-arm64.zip -o viewer.zip
-          echo 'd8176c765a41bf4a6e64a37c7f793d116dd58194703535f551b8eafeadd18980  viewer.zip' | shasum -a256 -c -
+          gh run download "48482007645" --name nightly11-Mac --dir archives --repo "$GITHUB_REPOSITORY"
+          cp archives/*-Mac-arm64.zip viewer.zip
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/48482007645" --jq .head_sha)" = "f8911f49f97f741bf9d70dfb76c5e81872031a6e"
           ditto -x -k viewer.zip installed
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "installed/Twilight Viewer.app/Contents/Info.plist")" = 36
           mkdir -p capture
           export TWILIGHT_WOODLAND="$SCENE" AURORA_DEMO=1 TWILIGHT_OFFLINE_TEST=1 AURORA_DEMO_POS=98,63 AURORA_DEMO_CLOUDS=fair AURORA_DEMO_CLOUDS_PITCH=3 AURORA_WINDOW_SIZE=1280,800 AURORA_CAPTURE_EXIT=1 AURORA_CAPTURE_FRAMES=690
           export AURORA_DEMO_OPACITY='active:1,inactive:1,bars:1,menus:1,conversations:1'
