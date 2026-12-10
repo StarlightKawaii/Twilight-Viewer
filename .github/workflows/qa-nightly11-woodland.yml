@@ -24,7 +24,7 @@ jobs:
           SCENE: ${{ matrix.scene }}
         run: |
           set -eu
-          gh run download 48464647839 --repo "$GITHUB_REPOSITORY" --name nightly11-Mac --dir archives -p '*-Mac-arm64.zip'
+          gh run download 48464647839 --repo "$GITHUB_REPOSITORY" --name nightly11-Mac --dir archives
           ditto -x -k archives/*.zip installed
           app="installed/Twilight Viewer.app/Contents/MacOS/twilight-viewer"
           mkdir -p captures "$RUNNER_TEMP/woodland-user"
