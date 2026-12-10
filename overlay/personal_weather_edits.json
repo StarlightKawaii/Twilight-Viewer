@@ -113,6 +113,10 @@
     [
       "let (beam,ambient)=crate::weather::sky::transmission(layer,render_eye,env.sun_dir,self.weather_wind.drift);",
       "let (beam,ambient)=if weather.mode()==Mode::Zip && !weather.zip_effects.shade {\n                    (1.0,1.0)\n                } else {\n                    crate::weather::sky::transmission(layer,render_eye,env.sun_dir,self.weather_wind.drift)\n                };"
+    ],
+    [
+      "        let raining = self.rain_last.is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(1500));",
+      "        // Forecast snow can outlast the old 25-minute rain timeout. Keep\n        // geometry for a dusting or puddles even when falling effects are\n        // switched off, and prepare it ahead of flurries on a cold report.\n        let cold_cover = fp.rain_look.station_snow.is_some() && fp.rain_look.snow_settles\n            && fp.rain_look.air_temp.is_some_and(|c| c <= 0.0);\n        let raining = cold_cover\n            || fp.rain_look.station_snow.is_some_and(|depth| depth > 0.0)\n            || fp.rain_look.station_water.is_some_and(|level| level > 0.0)\n            || self.rain_last.is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(1500));"
     ]
   ],
   "crates/aurora-viewer/src/ui/login.rs": [
@@ -223,6 +227,10 @@
     [
       "        u.station_cloud = f.sky.station_cloud.map_or([0.0; 4], |[base, top, cover]| [base, top, cover, 1.0]);",
       "        // Positive W still means a personal sky. Use 2/4/6 samples per ray.\n        let samples = 2.0 + 2.0 * f.rain_look.quality.min(2) as f32;\n        u.station_cloud = f.sky.station_cloud.map_or([0.0; 4], |[base, top, cover]| [base, top, cover, samples]);"
+    ],
+    [
+      "            if rain_wet {\n                match (&self.pipelines.rain_wet_g, &self.gbuf_group) {",
+      "            // Metal can return a black frame if the depth-only path is\n            // drawn while the surface pipelines are being prepared. The\n            // wetness and snow map still advances above during that wait.\n            let surfaces_ready = self.pipelines.rain_wet_g.is_some() && self.gbuf_group.is_some();\n            if rain_wet && (!cfg!(target_os = \"macos\") || surfaces_ready) {\n                match (&self.pipelines.rain_wet_g, &self.gbuf_group) {"
     ]
   ],
   "crates/aurora-viewer/src/cli.rs": [
@@ -283,6 +291,10 @@
     [
       "    let step_m = length_m / 6.0;\n    let drift = frame.rain_wind.xy * 0.15;\n    var optical = 0.0;\n    for (var i = 0; i < 6; i++) {",
       "    let cloud_samples = clamp(i32(layer.w), 2, 6);\n    let step_m = length_m / f32(cloud_samples);\n    let drift = frame.rain_wind.xy * 0.15;\n    var optical = 0.0;\n    for (var i = 0; i < cloud_samples; i++) {"
+    ],
+    [
+      "0.022, 0.028, 0.038",
+      "0.055, 0.068, 0.095"
     ]
   ]
 }

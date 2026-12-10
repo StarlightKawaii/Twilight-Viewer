@@ -64,7 +64,7 @@ impl WeatherSettings {
     /// Start an unconfigured profile in Twilight's own partly cloudy sky.
     /// Deliberate choices (including Legacy and disabled Manual) always win.
     pub fn start_twilight(&mut self) {
-        if self.personal_mode.is_none() && !self.enabled && !self.manual_sky {
+        if self.personal_mode.is_none() && !self.enabled && !self.touched && !self.manual_sky {
             self.personal_mode=Some(Mode::Manual);
             self.enabled=true;
             self.manual_sky=true;
@@ -124,7 +124,7 @@ pub fn twilight_frame(
     let day=((sun.z+0.13)/0.40).clamp(0.0,1.0);
     let day=day*day*(3.0-2.0*day);
     let dusk=(1.0-(sun.z.abs()/0.23).min(1.0)).powi(2);
-    let ambient=Vec3::new(0.145,0.165,0.225).lerp(Vec3::new(0.38,0.405,0.46),day);
+    let ambient=Vec3::new(0.215,0.244,0.325).lerp(Vec3::new(0.38,0.405,0.46),day);
     let beam=Vec3::new(0.48,0.58,0.78).lerp(Vec3::new(0.97,0.935,0.87),day);
     SkyFrame {
         sun_rotation:Quat::from_rotation_arc(Vec3::X,sun),
@@ -641,6 +641,10 @@ pub fn check_offline() -> anyhow::Result<()> {
     a.gamma=3.0; a.ambient=glam::Vec3::X;
     b.gamma=0.4; b.haze_density=4.0; b.ambient=glam::Vec3::Y;
     let mut defaults=WeatherSettings::default();
+    let mut disabled=defaults.clone();
+    disabled.touched=true;
+    disabled.start_twilight();
+    ensure!(!disabled.twilight_sky() && !disabled.enabled);
     defaults.start_twilight();
     ensure!(defaults.twilight_sky() && defaults.mode()==Mode::Manual && defaults.in_effect().fall()==0.0);
     let mut zip=WeatherSettings::default();

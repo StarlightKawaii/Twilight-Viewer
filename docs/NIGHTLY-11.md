@@ -1,6 +1,6 @@
 # Twilight Viewer Nightly 11
 
-**Build 36 fixes light snow in ZIP Weather.** With Snow on ground on, the first flakes leave a fine dusting on exposed land and built surfaces. It stays when flurries stop at or below freezing. Warmer air gradually melts it. The viewer estimates snow depth from the report and elapsed time.
+**Build 36 fixes light snow in ZIP Weather.** With Snow on ground on, the first flakes leave a fine dusting on exposed land and built surfaces. It stays when flurries stop at or below freezing. Warmer air gradually melts it. The viewer estimates snow depth from the report and elapsed time. Twilight keeps snow visible on overcast nights and avoids drawing the temporary ground pass that could blank the Mac view when snow started.
 
 Open **Twilight Weather** and choose **ZIP Weather**, **Manual** or **Legacy Environment**.
 

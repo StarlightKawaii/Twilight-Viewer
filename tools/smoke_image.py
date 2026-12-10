@@ -67,11 +67,15 @@ def check_flurries(paths):
     rows = []
     for path in paths:
         halves = [[], []]
-        for x, rgb in samples(path, (0.18, 0.65, 0.82, 0.92)):
-            halves[int(x >= 0.5)].append(sum(rgb)/3)
+        # Stay above the avatar and front of the deck. Exclude the seam.
+        for x, rgb in samples(path, (0.25, 0.59, 0.79, 0.73)):
+            if x < 0.46 or x >= 0.53:
+                halves[int(x >= 0.5)].append(sum(rgb)/3)
         rows.append([sum(h)/len(h) for h in halves])
         print(path.name, 'mean terrain / patio (0–255)', *(round(n, 3) for n in rows[-1]), flush=True)
     for name, values in zip(('terrain', 'patio'), zip(*rows)):
         bare, minute, falling, stopped, held, thawed = values
+        if min(minute, falling) <= bare + 0.3:
+            raise ValueError(f'No visible early snow on {name}: {values}')
         if min(stopped, held) <= bare + 0.3 or held <= thawed + 0.3:
             raise ValueError(f'Cold flurry cover did not persist and thaw on {name}: {values}')
