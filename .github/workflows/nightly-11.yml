@@ -100,6 +100,13 @@ jobs:
           compression-level: 0
           retention-days: 3
   test-mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {group: scene, scenes: "observer snow rain"}
+          - {group: controls, scenes: "setup manual city"}
+          - {group: sky, scenes: "night about"}
     needs: build
     runs-on: macos-15
     permissions:
@@ -119,14 +126,15 @@ jobs:
           ditto -x -k archives/*-Mac-arm64.zip installed
           app="installed/Twilight Viewer.app"
           "$app/Contents/MacOS/twilight-viewer" --check-personal-weather
-          python3 tools/capture_woodland.py "$app/Contents/MacOS/twilight-viewer" deliver
+          python3 tools/capture_woodland.py "$app/Contents/MacOS/twilight-viewer" deliver ${{ matrix.scenes }}
+          if [ '${{ matrix.group }}' != sky ]; then exit 0; fi
           swift tools/read_screenshot.swift deliver/nightly11-about.png > "$RUNNER_TEMP/about-ocr.txt"
           cat "$RUNNER_TEMP/about-ocr.txt"
           grep -Eiq 'nightly[[:space:]]*11' "$RUNNER_TEMP/about-ocr.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: nightly11-Woodland
+          name: nightly11-Woodland-${{ matrix.group }}
           path: deliver/*.png
           if-no-files-found: warn
           retention-days: 3
@@ -167,7 +175,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          for platform in Mac Windows Woodland; do
+          for platform in Mac Windows Woodland-scene Woodland-controls Woodland-sky; do
             gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "nightly11-$platform" --dir deliver
           done
           cd deliver

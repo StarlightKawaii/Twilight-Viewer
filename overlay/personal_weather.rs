@@ -340,7 +340,7 @@ impl Personal {
         let snow=scenario!="rain" && scenario!="night";
         let clear=scenario=="night";
         let r=Report {place:Place {lat:44.66,lon:-111.1,grid:String::new(),zone:"America/Denver".into(),near_zone:false,observation:None,global:false,forecast:None},cover:if clear {0.06} else if snow {0.86} else {0.72},temp:if snow {-4.0} else {8.0},humidity:84.0,speed:4.6,gust:7.5,direction:248.0,rain:if snow || clear {0.0}else{0.65},snow:if snow {0.78}else{0.0},storm:false,stamp:Utc::now().timestamp(),until:i64::MAX,observed_at:None,initial_ground:(0.0,0.0)};
-        self.status=format!("Offline sample · {}",r.summary());self.snow_mm=if snow {84.0}else{0.0};self.water_mm=if snow || clear {0.0}else{3.5};self.report=Some(r);
+        self.status=format!("Offline sample · {}",r.summary());self.snow_mm=if snow {175.0}else{0.0};self.water_mm=if snow || clear {0.0}else{3.5};self.report=Some(r);
     }
 }
 
