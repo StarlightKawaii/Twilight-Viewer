@@ -10,6 +10,9 @@ try {
   await page.waitForSelector('#tw-explore[data-photo-gallery] .tw-photo-track #woodland-weather',{state:'attached'});
   assert.equal(await page.locator('#tw-explore .tw-photo-track > figure').count(),9);
   assert.equal(await page.locator('.sk-section-links a[href="#woodland-weather"],.tw-preview-links a[href="#woodland-weather"],.tw-wood-grid').count(),0);
+  assert.match(await page.locator('#tw-weather-city figcaption').textContent(),/Apply/);
+  assert.match(await page.locator('#woodland-weather figcaption').textContent(),/Parcel/);
+  assert.ok(await page.locator('#woodland-weather img').getAttribute('src').then(src=>src.endsWith('?build=36')));
   const cards=await page.locator('#tw-explore .tw-photo-track > figure').evaluateAll(nodes=>nodes.map(x=>x.id));
   assert.deepEqual(cards.slice(0,4),['tw-screen-01-main-menu','tw-screen-10-quick-preferences','woodland-weather','tw-weather-city']);
   for(const id of cards.slice(2)){
