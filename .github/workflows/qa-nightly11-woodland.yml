@@ -1,0 +1,55 @@
+name: Photograph the packaged Woodland demo
+on:
+  push:
+    branches: [qa/nightly11-woodland]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  capture:
+    runs-on: macos-15
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        scene: [snow, observer, setup, city, rain, manual, night, about]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Capture the isolated scene
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCENE: ${{ matrix.scene }}
+        run: |
+          set -eu
+          gh run download 48464647839 --repo "$GITHUB_REPOSITORY" --name nightly11-Mac --dir archives -p '*-Mac-arm64.zip'
+          ditto -x -k archives/*.zip installed
+          app="installed/Twilight Viewer.app/Contents/MacOS/twilight-viewer"
+          mkdir -p captures "$RUNNER_TEMP/woodland-user"
+          export AURORA_DEMO=1 TWILIGHT_OFFLINE_TEST=1 TWILIGHT_WOODLAND="$SCENE" AURORA_DEMO_POS='98,63' AURORA_DEMO_CLOUDS='fair' AURORA_DEMO_CLOUDS_PITCH=3 AURORA_CAPTURE_EXIT=1
+          export AURORA_WINDOW_SIZE='1280,800' AURORA_CAPTURE_FRAMES='360,690' RUST_BACKTRACE=1
+          case "$SCENE" in
+            observer|snow|rain|night) export AURORA_DEMO_UI_FEATURE=off ;;
+            about) export TWILIGHT_WOODLAND=observer AURORA_DEMO_ABOUT=info ;;
+          esac
+          export AURORA_CAPTURE="$PWD/captures/$SCENE.png"
+          "$app" > "captures/$SCENE.log" 2>&1
+          test -s "captures/$SCENE-690.png"
+          if [ "$SCENE" = about ]; then swift tools/read_screenshot.swift "captures/$SCENE-690.png" > captures/about.txt; fi
+          python3 - "$SCENE" <<'PY'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0,'tools')
+          from smoke_image import check_scene
+          for p in sorted(Path('captures').glob('*.png')):
+              try: print(p.name,check_scene(p,require_colour=False))
+              except ValueError as e: print(p.name,str(e))
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: woodland-${{ matrix.scene }}
+          path: captures/
+          retention-days: 3
