@@ -1,0 +1,68 @@
+name: Check live Nightly 11 downloads
+on:
+  push:
+    branches: [verify/nightly.11-web]
+permissions:
+  contents: read
+jobs:
+  ready:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Stop the superseded build and wait for the website to switch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          old=48458953667
+          if [ "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/$old --jq .head_sha)" = "7e34e3d24b5191b3a1da17500abdc4aa18c2c943" ]; then
+            gh run cancel "$old" --repo "$GITHUB_REPOSITORY" || true
+          fi
+          for i in $(seq 1 110); do
+            if curl -fsS --retry 1 https://www.starlightkawaii.com/twilight-viewer | grep -q "id=\"tw-photo-update-title\">Download Twilight Viewer Nightly 11"; then exit 0; fi
+            sleep 45
+          done
+          echo "Website did not switch within the verification window" >&2
+          exit 1
+  verify:
+    needs: ready
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            platform: Mac
+          - os: windows-2025
+            platform: Windows
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify the live platform link, archive digest, woodland screenshots and stable links
+        run: python tools/verify_live_nightly11.py ${{ matrix.platform }}
+      - name: Launch the downloaded Mac binary
+        if: matrix.platform == 'Mac'
+        env:
+          TWILIGHT_OFFLINE_TEST: '1'
+        run: |
+          ditto -x -k Twilight-Viewer-*-Mac-arm64.zip installed
+          app="installed/Twilight Viewer.app"
+          codesign --verify --strict "$app"
+          test "$("$app/Contents/MacOS/twilight-viewer" --version)" = 'Twilight Viewer 0.1.5-nightly.11'
+          "$app/Contents/MacOS/twilight-viewer" --check-personal-weather
+      - name: Launch the downloaded Windows binary
+        if: matrix.platform == 'Windows'
+        shell: pwsh
+        env:
+          TWILIGHT_OFFLINE_TEST: '1'
+        run: |
+          Expand-Archive (Get-ChildItem *-Windows-x64.zip).FullName -DestinationPath installed
+          $exe=(Get-ChildItem installed -Recurse -Filter twilight-viewer.exe).FullName
+          $version=(& $exe --version | Out-String).Trim()
+          if ($version -ne 'Twilight Viewer 0.1.5-nightly.11') { throw "Unexpected version: $version" }
+          $check=Start-Process -FilePath $exe -ArgumentList '--check-personal-weather' -Wait -PassThru
+          if ($check.ExitCode -ne 0) { throw "Weather checks failed: $($check.ExitCode)" }
