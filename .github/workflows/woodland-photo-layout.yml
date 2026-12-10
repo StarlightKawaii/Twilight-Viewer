@@ -18,7 +18,7 @@ jobs:
           set -eu
           mkdir -p inputs
           for part in setup city manual; do
-            gh run download 48477191278 --name "photo-chrome-$part" --dir inputs
+            gh run download 48555155703 --name "photo-chrome-$part" --dir inputs
           done
           curl -A 'Mozilla/5.0' -fsSL --retry 3 'https://www.starlightkawaii.com/twilight-viewer/previews/01-main-menu.webp' -o inputs/main-menu.webp
           echo '3d8bdbf4613d0f2f1fc046dda37140a0d4775cbc56f97cf69a7af1435bf6eb3d  inputs/main-menu.webp' | sha256sum -c -

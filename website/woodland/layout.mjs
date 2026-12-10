@@ -18,7 +18,7 @@ async function round(image, radius) {
   return sharp(data,{raw:{width:info.width,height:info.height,channels:4}}).png().toBuffer();
 }
 const map=await round(await sharp(reference).extract({left:1464,top:60,width:202,height:202}).png().toBuffer(),101);
-const region={setup:[11,91,697,393],city:[11,58,697,550],manual:[11,58,697,550]};
+const region={setup:[11,91,697,425],city:[11,58,697,550],manual:[11,58,697,550]};
 const names={setup:[1,0],city:[0,0],snow:[1,0],observer:[0,0],rain:[0,1],night:[1,1],manual:[0,1]};
 await mkdir(assets+'/photos',{recursive:true});
 for(const [mode,[col,row]] of Object.entries(names)){
@@ -28,7 +28,7 @@ for(const [mode,[col,row]] of Object.entries(names)){
     const [left,top,width,height]=region[mode];
     const original='inputs/'+mode+'.png';
     const meta=await sharp(original).metadata();
-    if(meta.width!==1024||meta.height!==653)throw new Error('Unexpected control capture dimensions for '+mode);
+    if(meta.width!==1024||![653,654].includes(meta.height))throw new Error('Unexpected control capture dimensions for '+mode);
     const panel=await sharp(original).extract({left,top,width,height}).png().toBuffer();
     layers.push({input:await round(panel,10),left:Math.floor((W-width)/2)+10,top:Math.floor((H-height)/2)-3});
   }
