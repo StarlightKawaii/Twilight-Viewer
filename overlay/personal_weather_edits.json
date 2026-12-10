@@ -1,0 +1,134 @@
+{
+  "crates/aurora-viewer/src/weather/mod.rs": [
+    [
+      "pub mod station;",
+      "pub mod personal;\npub mod station;"
+    ],
+    [
+      "    pub station_follow: bool,",
+      "    pub personal_mode: Option<personal::Mode>,\n    pub zip_code: String,\n    pub zip_clock: personal::Clock,\n    #[serde(skip)] pub zip_status: String,\n    pub station_follow: bool,"
+    ],
+    [
+      "            manual_sky: false,",
+      "            personal_mode: None, zip_code: String::new(), zip_clock: Default::default(), zip_status: String::new(),\n            manual_sky: false,"
+    ]
+  ],
+  "crates/aurora-viewer/src/weather/station.rs": [
+    [
+      "    w.station_link = url.to_string();",
+      "    w.personal_mode = Some(super::personal::Mode::Manual);\n    w.station_link = url.to_string();"
+    ]
+  ],
+  "crates/aurora-viewer/src/ui/weather_window.rs": [
+    [
+      "    egui::CollapsingHeader::new(\"Weather station\").default_open(true)",
+      "    use crate::weather::personal::{Clock, Mode, valid_zip};\n    let previous = w.mode();\n    let mut mode = previous;\n    ui.horizontal_wrapped(|ui| {\n        for (choice, title) in [(Mode::Zip, \"ZIP Weather\"), (Mode::Manual, \"Manual\"), (Mode::Legacy, \"Legacy Environment\")] {\n            ui.selectable_value(&mut mode, choice, title);\n        }\n    });\n    if previous != mode {\n        w.personal_mode = Some(mode);\n        w.touched = true;\n        actions.clean = true;\n        if mode == Mode::Manual { w.station_follow = false; }\n    }\n    ui.separator();\n    if mode == Mode::Legacy {\n        ui.label(\"Use the Second Life environment for this parcel or region.\");\n        return actions;\n    }\n    if mode == Mode::Zip {\n        ui.label(\"Follow this ZIP wherever I go in Second Life.\");\n        let id = ui.make_persistent_id(\"twilight-personal-zip-draft\");\n        let mut draft = ui.ctx().data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| w.zip_code.clone());\n        ui.horizontal_wrapped(|ui| {\n            ui.label(\"US ZIP code\");\n            let field = ui.add(egui::TextEdit::singleline(&mut draft).desired_width(76.0).char_limit(5).hint_text(\"00000\"));\n            let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));\n            if ui.add_enabled(valid_zip(&draft), egui::Button::new(\"Apply ZIP\")).clicked() || (enter && valid_zip(&draft)) {\n                if w.zip_code != draft { actions.clean = true; w.zip_status.clear(); }\n                w.zip_code.clone_from(&draft);\n            }\n        });\n        if !draft.is_empty() && !valid_zip(&draft) { ui.small(\"Enter five digits, including any leading zero.\"); }\n        ui.ctx().data_mut(|d| d.insert_temp(id, draft));\n        ui.horizontal_wrapped(|ui| {\n            ui.label(\"Daylight\");\n            ui.selectable_value(&mut w.zip_clock, Clock::Zip, \"ZIP sunrise and sunset\");\n            ui.selectable_value(&mut w.zip_clock, Clock::SecondLife, \"SL time\");\n        });\n        if !w.zip_code.is_empty() { ui.label(format!(\"ZIP {}   {}\", w.zip_code, w.zip_status)); }\n        ui.small(\"Your viewer sends the ZIP to Zippopotam.us and its coordinates to the US National Weather Service.\");\n        ui.small(\"Rain, snow, wind, clouds and ground conditions appear only on your screen.\");\n        return actions;\n    }\n    egui::CollapsingHeader::new(\"Public weather station\").default_open(false)"
+    ]
+  ],
+  "crates/aurora-viewer/src/ui/environment.rs": [
+    [
+      "        self.show_weather(ctx, p, weather, &mut weather_open);",
+      "        let previous = (weather.mode(), weather.zip_clock);\n        self.show_weather(ctx, p, weather, &mut weather_open);\n        use crate::weather::personal::{Clock, Mode};\n        if previous != (weather.mode(), weather.zip_clock)\n            && (weather.mode() == Mode::Legacy || (weather.mode() == Mode::Zip && weather.zip_clock == Clock::SecondLife)) {\n            out.push(EnvAction::Shared);\n        }"
+    ]
+  ],
+  "crates/aurora-viewer/src/app.rs": [
+    [
+      "    station_weather: crate::weather::station::Follow,",
+      "    station_weather: crate::weather::station::Follow,\n    personal_weather: crate::weather::personal::Personal,"
+    ],
+    [
+      "            station_weather: Default::default(),",
+      "            station_weather: Default::default(),\n            personal_weather: Default::default(),"
+    ],
+    [
+      "        // what the window's switches turn off is not drawn",
+      "        use crate::weather::personal::Mode;\n        let mode = self.settings.weather.mode();\n        if mode != Mode::Manual {\n            self.station_weather = Default::default();\n            self.settings.weather.station_now = None;\n            let locked = self.world.rlva.has(\"setenv\") || self.world.rlva.has(\"setsphere\");\n            let chosen = if mode == Mode::Zip {\n                if self.demo && crate::demo::woodland::mode().is_some() {\n                    self.personal_weather.demo(crate::demo::woodland::mode() != Some(\"rain\"));\n                } else if self.in_world() {\n                    self.personal_weather.poll(&self.settings.weather.zip_code, self.net.runtime(), Instant::now());\n                }\n                let status = if locked {\"Environment changes are locked\"} else {&self.personal_weather.status};\n                if self.settings.weather.zip_status != status { self.settings.weather.zip_status = status.to_owned(); }\n                self.personal_weather.report.as_ref().map_or_else(||self.settings.weather.quiet(), |r|r.draw(&self.settings.weather))\n            } else {\n                self.personal_weather = Default::default();\n                self.settings.weather.quiet()\n            };\n            rlva::rlva_hold_weather(&mut self.weather_now, chosen, locked);\n            return;\n        }\n        self.personal_weather = Default::default();\n        // what the window's switches turn off is not drawn"
+    ],
+    [
+      "        let (sky_frame, water_frame) = self.world.environment_frames(&mut self.panels.time_of_day);",
+      "        let (mut sky_frame, water_frame) = self.world.environment_frames(&mut self.panels.time_of_day);\n        use crate::weather::personal::{Clock, Mode};\n        if studio_view.is_none() && !self.world.rlva.has(\"setenv\") && !self.world.rlva.has(\"setsphere\") && self.settings.weather.mode()==Mode::Zip\n            && self.settings.weather.zip_clock==Clock::Zip && let Some(report)=&self.personal_weather.report {\n            let sun=report.sun(chrono::Utc::now());\n            sky_frame.sun_rotation=glam::Quat::from_rotation_arc(Vec3::X,sun);\n            sky_frame.moon_rotation=glam::Quat::from_rotation_arc(Vec3::X,-sun);\n        }"
+    ],
+    [
+      "let manual = station.is_none() && weather.enabled && weather.manual_sky;",
+      "let zipped = weather.mode() == Mode::Zip && self.personal_weather.report.is_some();\n            let manual = weather.mode() == Mode::Manual && station.is_none() && weather.enabled && weather.manual_sky;"
+    ],
+    [
+      "if manual || (station.is_some() && weather.station_sky) {",
+      "if zipped || manual || (station.is_some() && weather.station_sky) {"
+    ],
+    [
+      "let cover=weather.cloud_amount.clamp(0.0,1.0);",
+      "let cover=if zipped {self.weather_now.cloud_amount} else {weather.cloud_amount.clamp(0.0,1.0)};"
+    ],
+    [
+      "let [sun,moon,stars]=weather.sky_lights.map",
+      "let [sun,moon,stars]=self.weather_now.sky_lights.map"
+    ],
+    [
+      "let clean = crate::weather::clean_on_arrival(&self.weather_now);",
+      "let clean = self.settings.weather.mode() != crate::weather::personal::Mode::Zip && crate::weather::clean_on_arrival(&self.weather_now);"
+    ],
+    [
+      "station_snow: self.settings.weather.station_now.as_ref()",
+      "station_snow: self.personal_weather.report.as_ref().filter(|_| !self.world.rlva.has(\"setenv\") && !self.world.rlva.has(\"setsphere\") && self.weather_now.snow_settles).map(|_| self.personal_weather.snow_mm / 250.0).or_else(|| self.settings.weather.station_now.as_ref()"
+    ],
+    [
+      ".and_then(|o| o.surface_now().0).map(|cm| (cm / 25.0).clamp(0.0,1.0)),",
+      ".and_then(|o| o.surface_now().0).map(|cm| (cm / 25.0).clamp(0.0,1.0))),"
+    ],
+    [
+      "station_water: self.settings.weather.station_now.as_ref()",
+      "station_water: self.personal_weather.report.as_ref().filter(|_| !self.world.rlva.has(\"setenv\") && !self.world.rlva.has(\"setsphere\") && self.weather_now.puddles).map(|_| self.personal_weather.water_mm / 6.0).or_else(|| self.settings.weather.station_now.as_ref()"
+    ],
+    [
+      ".and_then(|o| o.surface_now().1).map(|mm| mm/6.0),",
+      ".and_then(|o| o.surface_now().1).map(|mm| mm/6.0)),"
+    ],
+    [
+      "            self.demo = true;\n            // the starting session speed",
+      "            self.demo = true;\n            if let Some(mode)=crate::demo::woodland::mode() {\n                use crate::weather::personal::{Clock,Mode};\n                self.settings.weather = Default::default();\n                self.settings.weather.personal_mode = Some(match mode {\"observer\"=>Mode::Legacy,\"manual\"=>Mode::Manual,_=>Mode::Zip});\n                self.settings.weather.zip_code=\"59758\".into();\n                self.settings.weather.zip_clock=Clock::SecondLife;\n                if mode==\"manual\" {crate::demo::env::weather_scene(\"rain\",&mut self.settings.weather);}\n                self.env_ui.weather_open=matches!(mode,\"setup\"|\"manual\");\n                log::info!(\"Woodland demo: {mode}; offline scene; local mode {:?}\", self.settings.weather.mode());\n            }\n            // the starting session speed"
+    ],
+    [
+      "if studio_view.is_none() && !self.world.rlva.has(\"setenv\") && !self.settings.debug.hidden_types.sky {",
+      "if studio_view.is_none() && !self.world.rlva.has(\"setenv\") && !self.world.rlva.has(\"setsphere\") && !self.settings.debug.hidden_types.sky {"
+    ]
+  ],
+  "crates/aurora-viewer/src/ui/login.rs": [
+    [
+      "let current = aurora_version::version();",
+      "let current = aurora_version::display_version();"
+    ],
+    [
+      "RichText::new(format!(\"v{current}\"))",
+      "RichText::new(current)"
+    ]
+  ],
+  "crates/aurora-viewer/src/ui/about.rs": [
+    [
+      "\"tag-filled\", aurora_version::version());",
+      "\"tag-filled\", &aurora_version::display_version());"
+    ]
+  ],
+  "crates/aurora-version/src/lib.rs": [
+    [
+      "/// Synthetic version binaries",
+      "/// Friendly channel label shared by the login screen and About.\npub fn display_version() -> String {\n    match version().rsplit_once(\"-nightly.\") {\n        Some((_, number)) => format!(\"Nightly {number}\"),\n        None => format!(\"v{}\", version()),\n    }\n}\n\n/// Synthetic version binaries"
+    ]
+  ],
+  "crates/aurora-viewer/src/demo.rs": [
+    [
+      "pub(crate) const HANDLE:",
+      "#[path = \"demo_woodland.rs\"]\npub mod woodland;\n\npub(crate) const HANDLE:"
+    ],
+    [
+      "    // plaza\n    let (cx, cy)",
+      "    if woodland::mode().is_some() { for tree in woodland::objects() { add(tree); } }\n    // plaza\n    let (cx, cy)"
+    ]
+  ],
+  "crates/aurora-viewer/src/main.rs": [
+    [
+      "fn main() -> anyhow::Result<()> {",
+      "fn main() -> anyhow::Result<()> {\n    if std::env::var_os(\"TWILIGHT_OFFLINE_TEST\").is_some() && std::env::args().nth(1).as_deref()==Some(\"--check-personal-weather\") {\n        return weather::personal::check_offline();\n    }"
+    ]
+  ]
+}

@@ -201,3 +201,44 @@ impl Personal {
         self.status=format!("Offline sample · {}",r.summary());self.snow_mm=if snow {84.0}else{0.0};self.water_mm=if snow {0.0}else{3.5};self.report=Some(r);
     }
 }
+
+pub fn check_offline() -> anyhow::Result<()> {
+    use anyhow::ensure;
+    use serde_json::json;
+    ensure!(valid_zip("00501") && !valid_zip("1234") && !valid_zip("１２３４５"));
+    let t = DateTime::parse_from_rfc3339("2026-06-21T12:00:00Z")?.timestamp();
+    let value=|v:Value| json!({"values":[{"validTime":"2026-06-21T10:00:00Z/PT3H","value":v}]});
+    let mut g=json!({});
+    for (key,n) in [("temperature",6),("skyCover",81),("relativeHumidity",50),("windSpeed",36),("windGust",54),("windDirection",270)] {
+        g[key]=value(json!(n));
+    }
+    g["windSpeed"]["uom"]=json!("wmoUnit:km_h-1");
+    g["windGust"]["uom"]=json!("wmoUnit:km_h-1");
+    g["weather"]=value(json!([{"weather":"rain_showers","intensity":"moderate"}]));
+    let place=Place{lat:45.5,lon:-122.6,grid:String::new()};
+    let mut r=Report::from_grid(place.clone(),&g,t).map_err(anyhow::Error::msg)?;
+    let mut settings=WeatherSettings::default();
+    ensure!(settings.mode()==Mode::Legacy);
+    settings.personal_mode=Some(Mode::Manual);
+    settings.enabled=true;
+    let original=settings.clone();
+    let draw=r.draw(&settings);
+    ensure!(settings==original && draw.precipitation==Precipitation::Rain && draw.rain()>0.0);
+    ensure!(draw.wind_from==270.0 && (draw.wind_min-0.4).abs()<0.001 && (r.cover-0.81).abs()<0.001);
+    ensure!(Report::from_grid(place.clone(),&g,t+7200).is_err());
+    g["temperature"]=value(json!(-6));g["weather"]=value(json!([{"weather":"snow","intensity":"heavy"}]));
+    let frozen=Report::from_grid(place,&g,t).map_err(anyhow::Error::msg)?;
+    ensure!(frozen.draw(&settings).snow()>0.8);
+    let time=Instant::now();let mut run=Personal {report:Some(frozen),last_tick:Some(time),..Default::default()};
+    run.advance(time+Duration::from_secs(900)); ensure!(run.snow_mm>0.0 && run.water_mm==0.0);
+    run.snow_mm=0.5;let before=run.snow_mm;r.rain=0.0;r.snow=0.0;r.temp=20.0;run.water_mm=5.0;run.report=Some(r);
+    run.advance(time+Duration::from_secs(1800));ensure!(run.snow_mm<before && run.water_mm<5.0);
+    let stamp=|s|DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc);
+    ensure!(solar(stamp("2026-06-21T12:10:00Z"),45.5,-122.6).z<0.0);
+    ensure!(solar(stamp("2026-06-21T12:35:00Z"),45.5,-122.6).z>0.0);
+    ensure!(solar(stamp("2026-06-22T03:50:00Z"),45.5,-122.6).z>0.0);
+    ensure!(solar(stamp("2026-06-22T04:20:00Z"),45.5,-122.6).z<0.0);
+    ensure!(!settings.quiet().enabled && settings.quiet().fall()==0.0);
+    println!("Nightly 11 personal weather checks passed");
+    Ok(())
+}

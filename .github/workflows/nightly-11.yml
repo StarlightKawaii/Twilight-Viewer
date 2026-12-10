@@ -1,0 +1,151 @@
+name: Verify and publish Nightly 11
+on:
+  push:
+    branches: [release/0.1.5-nightly.11]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  VERSION: 0.1.5-nightly.11
+  AURORA_VERSION_TAG: v0.1.5-nightly.11
+  MACOSX_DEPLOYMENT_TARGET: '13.0'
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_RELEASE_DEBUG: '0'
+  CARGO_PROFILE_RELEASE_LTO: 'false'
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+  CARGO_PROFILE_RELEASE_OPT_LEVEL: '1'
+  CARGO_BUILD_JOBS: '2'
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Mac
+            target: aarch64-apple-darwin
+          - platform: Windows
+            target: x86_64-pc-windows-gnullvm
+    runs-on: macos-15
+    timeout-minutes: 150
+    env:
+      TARGET: ${{ matrix.target }}
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Prepare and verify the exact release source
+        run: |
+          set -eu
+          rustup toolchain install 1.100.0 --profile minimal --target "$TARGET"
+          echo "RUSTUP_TOOLCHAIN=1.100.0" >> "$GITHUB_ENV"
+          archive="$RUNNER_TEMP/viewer-source.tar.gz"
+          base_version=0.1.5-nightly.10
+          curl -fsSL --retry 3 -o "$archive" "https://github.com/$GITHUB_REPOSITORY/releases/download/v$base_version/Twilight-Viewer-$base_version-source.tar.gz"
+          echo "cbc8b33a0117f8b1f95a05c4c3eae2caa73ae2f3abe5fbf6709c062543fa7cd0  $archive" | shasum -a 256 -c -
+          mkdir -p upstream
+          tar -xzf "$archive" -C upstream --strip-components=2 Twilight-Viewer/upstream
+          python3 .github/prepare-nightly11.py
+      - name: Install the Windows cross compiler
+        if: matrix.platform == 'Windows'
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o llvm.tar.xz https://github.com/mstorsjo/llvm-mingw/releases/download/20261117/llvm-mingw-20261117-ucrt-macos-universal.tar.xz
+          echo '98d340bbb8d46b09ad6886ffba88bd9d5415e131c316de48e6bd7647377446aa  llvm.tar.xz' | shasum -a 256 -c -
+          tar -xf llvm.tar.xz
+          sdk="$RUNNER_TEMP/llvm-mingw-20261117-ucrt-macos-universal/bin"
+          echo "$sdk" >> "$GITHUB_PATH"
+          {
+            echo "WIN_SDK=$sdk"
+            echo "CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER=$sdk/x86_64-w64-mingw32-clang"
+            echo "CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_RUSTFLAGS=-C link-arg=-static"
+            echo "CC_x86_64_pc_windows_gnullvm=$sdk/x86_64-w64-mingw32-clang"
+            echo "CXX_x86_64_pc_windows_gnullvm=$sdk/x86_64-w64-mingw32-clang++"
+            echo "AR_x86_64_pc_windows_gnullvm=$sdk/llvm-ar"
+            echo "CXXSTDLIB_x86_64_pc_windows_gnullvm=c++"
+            echo "WINDRES=$sdk/llvm-windres"
+            echo "AR=$sdk/llvm-ar"
+            echo "AWS_LC_SYS_PREBUILT_NASM=1"
+          } >> "$GITHUB_ENV"
+      - name: Compile viewer
+        working-directory: upstream
+        run: cargo build --locked --release --target "$TARGET" -p aurora-viewer --bin aurora-viewer
+      - name: Package and check the downloads
+        run: |
+          mkdir deliver
+          dist="dist/$VERSION"
+          exe="upstream/target/$TARGET/release/aurora-viewer"
+          if [[ "$PLATFORM" == Mac ]]; then
+            strip -S -x -o "$RUNNER_TEMP/twilight-viewer" "$exe"
+            python3 tools/package_macos.py --binary "$RUNNER_TEMP/twilight-viewer" --output-dir "$dist"
+            ditto -x -k "$dist/Twilight-Viewer-$VERSION-macos-arm64.zip" "$RUNNER_TEMP/installed"
+            app="$RUNNER_TEMP/installed/Twilight Viewer.app"
+            codesign --verify --strict "$app"
+            test "$("$app/Contents/MacOS/twilight-viewer" --version)" = "Twilight Viewer $VERSION"
+            test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Contents/Info.plist")" = 35
+            TWILIGHT_OFFLINE_TEST=1 "$app/Contents/MacOS/twilight-viewer" --check-personal-weather
+            python3 tools/capture_woodland.py "$app/Contents/MacOS/twilight-viewer" deliver
+            mv "$dist/Twilight-Viewer-$VERSION-macos-arm64.zip" "deliver/Twilight-Viewer-$VERSION-Mac-arm64.zip"
+            mv "$dist/Twilight-Viewer-$VERSION-source.tar.gz" deliver/
+          else
+            python3 tools/package_windows.py --binary "$exe.exe" --runtime-dir "$WIN_SDK" --strip-debug-tool "$WIN_SDK/llvm-strip"
+            mv "$dist/Twilight-Viewer-$VERSION-windows-x64.zip" "deliver/Twilight-Viewer-$VERSION-Windows-x64.zip"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nightly11-${{ matrix.platform }}
+          path: deliver/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+  test-windows:
+    needs: build
+    runs-on: windows-2025
+    steps:
+      - name: Check the packaged Windows executable
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download $env:GITHUB_RUN_ID --repo $env:GITHUB_REPOSITORY --name nightly11-Windows --dir zip
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download Windows package' }
+          Expand-Archive (Get-ChildItem zip/*.zip).FullName -DestinationPath unpack
+          $exe = (Get-ChildItem unpack -Recurse -Filter twilight-viewer.exe).FullName
+          $version = (& $exe --version | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $version -ne "Twilight Viewer $env:VERSION") { throw "Unexpected Windows version '$version' (exit $LASTEXITCODE)" }
+          $version
+          $env:TWILIGHT_OFFLINE_TEST = "1"
+          & $exe --check-personal-weather
+          if ($LASTEXITCODE -ne 0) { throw "Personal weather checks failed" }
+    permissions:
+      actions: read
+      contents: read
+  publish:
+    needs: test-windows
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Publish the tested Nightly 11 prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          for platform in Mac Windows; do
+            gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "nightly11-$platform" --dir deliver
+          done
+          cd deliver
+          sha256sum *.zip *.tar.gz *.png > SHA256SUMS.txt
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "Twilight Viewer Nightly 11" --notes-file ../docs/NIGHTLY-11.md *.zip *.tar.gz *.png SHA256SUMS.txt
+          gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json assets > "$RUNNER_TEMP/assets.json"
+          python3 - "$RUNNER_TEMP/assets.json" <<'PY'
+          import hashlib, json, sys
+          from pathlib import Path
+          assets = {a['name']: a['digest'] for a in json.load(open(sys.argv[1]))['assets']}
+          for f in Path('.').iterdir():
+              assert assets[f.name] == 'sha256:' + hashlib.sha256(f.read_bytes()).hexdigest(), f
+          PY
