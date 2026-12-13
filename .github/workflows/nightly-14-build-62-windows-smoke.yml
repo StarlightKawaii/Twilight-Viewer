@@ -1,0 +1,34 @@
+name: Test Nightly 14 Build 62 on Windows
+on:
+  push:
+    branches: ['release/0.1.5-nightly.14-build62']
+    paths: ['docs/NIGHTLY-14-WINDOWS-CHECK-62.md']
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - name: Download and verify the published x64 package
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $name = 'Twilight-Viewer-Nightly-14-Build-62-Windows-x64.zip'
+          gh release download v0.1.5-nightly.14-build62 --repo $env:GITHUB_REPOSITORY --pattern $name --pattern SHA256SUMS.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Downloading the Windows release failed' }
+          $entry = Get-Content SHA256SUMS.txt | Where-Object { $_ -match [regex]::Escape($name) }
+          $expected = ($entry -split '\s+')[0]
+          $actual = (Get-FileHash $name -Algorithm SHA256).Hash
+          if (!$expected -or $expected -ne $actual) { throw 'Windows archive checksum mismatch' }
+          Expand-Archive $name -DestinationPath build
+          $exe = (Get-ChildItem build -Recurse -Filter twilight-viewer.exe).FullName
+          $version = (& $exe --version | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $version -ne 'Twilight Viewer 0.1.5-nightly.14') { throw "Unexpected Windows version: $version" }
+          Write-Output $version
+          $env:TWILIGHT_OFFLINE_TEST = '1'
+          & $exe --check-personal-weather
+          if ($LASTEXITCODE -ne 0) { throw 'Windows offline weather check failed' }
+          & $exe --check-avatar-transport
+          if ($LASTEXITCODE -ne 0) { throw 'Windows avatar video loopback failed' }
